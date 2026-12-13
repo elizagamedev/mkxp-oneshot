@@ -17,10 +17,11 @@
 #include <unistd.h>
 
 /* Memory and stack budgets read by the Vita's C runtime at startup.
- * Ruby's interpreter and GC need a large main-thread stack, and the game's
- * graphics are loaded into the newlib heap before upload to vitaGL. */
+ * The main thread only runs SDL's event loop (Ruby has its own thread,
+ * see VITA_RGSS_STACK_SIZE in main.cpp). Images are decoded into the
+ * newlib heap before upload to vitaGL, which manages video memory itself. */
 extern "C" {
-unsigned int sceUserMainThreadStackSize = 8 * 1024 * 1024;
+unsigned int sceUserMainThreadStackSize = 2 * 1024 * 1024;
 int _newlib_heap_size_user = 192 * 1024 * 1024;
 }
 

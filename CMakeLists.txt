@@ -128,8 +128,8 @@ set(MAIN_SOURCE
 
 if(VITA)
 	list(REMOVE_ITEM MAIN_SOURCE src/screen.cpp)
-	list(APPEND MAIN_HEADERS src/vita/vita-platform.h src/vita/vita-desktop.h)
-	list(APPEND MAIN_SOURCE src/vita/vita-platform.cpp src/vita/vita-desktop.cpp)
+	list(APPEND MAIN_HEADERS src/vita/vita-platform.h src/vita/vita-desktop.h src/vita/vita-overlay.h)
+	list(APPEND MAIN_SOURCE src/vita/vita-platform.cpp src/vita/vita-desktop.cpp src/vita/vita-overlay.cpp)
 elseif(WIN32)
 	list(APPEND MAIN_SOURCE assets/resources.rc)
 	list(APPEND DEFINES UNICODE)
@@ -324,7 +324,8 @@ target_link_libraries(${PROJECT_NAME}
 	freetype harfbuzz png16 jpeg webp webpdemux
 	openal physfs pixman-1 sigc-2.0
 	vorbisfile vorbis ogg FLAC mpg123 opus
-	ruby-enc ruby-static vitacompat
+	# whole-archive: libruby-enc's Init_enc must win over the stub in libruby-static
+	-Wl,--whole-archive ruby-enc -Wl,--no-whole-archive ruby-static vitacompat
 	vitaGL vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub
 	z bz2 m stdc++
 	SceAppMgr_stub SceAppUtil_stub SceAudio_stub SceAudioIn_stub SceCommonDialog_stub

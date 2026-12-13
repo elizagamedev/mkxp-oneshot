@@ -31,6 +31,9 @@
 #include "steam.h"
 #endif
 #include "glstate.h"
+#ifdef __vita__
+#include "vita/vita-platform.h"
+#endif
 #include "shader.h"
 #include "texpool.h"
 #include "font.h"
@@ -112,7 +115,13 @@ struct SharedStatePrivate
 		if (gl.ReleaseShaderCompiler)
 			gl.ReleaseShaderCompiler();
 
+#ifdef __vita__
+		/* Absolute path: PhysFS's handling of "." on the Vita is not
+		 * something to rely on */
+		fileSystem.addPath(vitaDataPath().c_str());
+#else
 		fileSystem.addPath(".");
+#endif
 
 		if (config.pathCache)
 			fileSystem.createPathCache();

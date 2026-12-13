@@ -60,8 +60,7 @@
 	#define OS_OSX
 #elif defined __vita__
 	#define OS_VITA
-	/* From vitaGL.h, which clashes with mkxp's own GL declarations */
-	extern "C" void vglSwapBuffers(GLboolean has_commondialog);
+	#include "vita/vita-overlay.h"
 #else
 	#define OS_LINUX
 #endif
@@ -692,6 +691,17 @@ void Graphics::update(bool limitFps)
 	if (p->frozen)
 		return;
 
+#ifdef __vita__
+	/* The player tapped the screen edge: show the Desktop. The game is
+	 * paused while it is open, like a window that lost focus. */
+	if (VitaOverlay::requested())
+	{
+		VitaOverlay::run();
+		p->fpsLimiter.resetFrameAdjust();
+		p->checkShutDownReset();
+	}
+#endif
+
 	if (limitFps)
 	{
 		if (p->fpsLimiter.frameSkipRequired())
@@ -1108,6 +1118,77 @@ void Graphics::repaintWait(const AtomicFlag &exitCond, bool checkReset)
 }
 
 #ifdef __vita__
+Vec2i Graphics::vitaScreenSize() const
+{
+	return p->winSize;
+}
+
+IntRect Graphics::vitaGameRect() const
+{
+	return IntRect(p->scOffset.x, p->scOffset.y, p->scSize.x, p->scSize.y);
+}
+
+void Graphics::vitaRecomposite()
+{
+	shState->oneshot().update();
+
+	if (shState->oneshot().obscuredDirty)
+	{
+		TEX::bind(p->obscuredTex);
+		TEX::uploadSubImage(0, 0, 640, 480, shState->oneshot().obscuredMap().data(), GL_LUMINANCE);
+		shState->oneshot().obscuredDirty = false;
+	}
+
+	p->screen.composite();
+}
+
+void Graphics::vitaBeginFrame()
+{
+	FBO::unbind();
+	glState.viewport.pushSet(IntRect(0, 0, p->winSize.x, p->winSize.y));
+	glState.clearColor.pushSet(Vec4(0, 0, 0, 1));
+	FBO::clear();
+	glState.clearColor.pop();
+	glState.viewport.pop();
+}
+
+/* Top-left-origin screen rect -> the flipped rect GLMeta draws to */
+static IntRect vitaFlip(const IntRect &dst, int screenH)
+{
+	return IntRect(dst.x, screenH - dst.y, dst.w, -dst.h);
+}
+
+void Graphics::vitaDrawGame(const IntRect &dst)
+{
+	GLMeta::blitBeginScreen(p->winSize);
+	GLMeta::blitSource(p->screen.getPP().frontBuffer());
+	GLMeta::blitRectangle(IntRect(0, 0, p->scRes.x, p->scRes.y),
+	                      vitaFlip(dst, p->winSize.y),
+	                      p->threadData->config.smoothScaling);
+	GLMeta::blitEnd();
+}
+
+void Graphics::vitaDrawBitmap(Bitmap &bmp, const IntRect &src, const IntRect &dst,
+                              bool smooth)
+{
+	GLMeta::blitBeginScreen(p->winSize);
+	GLMeta::blitSource(bmp.getGLTypes());
+	GLMeta::blitRectangle(src, vitaFlip(dst, p->winSize.y), smooth);
+	GLMeta::blitEnd();
+}
+
+void Graphics::vitaEndFrame()
+{
+	FBO::unbind();
+	SDL_GL_SwapWindow(p->threadData->window);
+	p->threadData->ethread->notifyFrame();
+}
+
+bool Graphics::vitaShutdownRequested() const
+{
+	return p->threadData->rqTerm || p->threadData->rqReset;
+}
+
 void Graphics::repaintForSystemDialog(bool (*keepGoing)(void *data), void *data)
 {
 	TEXFBO &lastFrame = p->screen.getPP().frontBuffer();
@@ -1118,8 +1199,9 @@ void Graphics::repaintForSystemDialog(bool (*keepGoing)(void *data), void *data)
 	{
 		FBO::clear();
 		p->metaBlitBufferFlippedScaled();
-		/* GL_TRUE: let the system dialog draw on top of this frame */
-		vglSwapBuffers(GL_TRUE);
+		/* SDL's vitaGL backend presents with vglSwapBuffers(GL_TRUE), which
+		 * draws system dialogs on top, and updates the on-screen keyboard */
+		SDL_GL_SwapWindow(p->threadData->window);
 
 		p->threadData->ethread->notifyFrame();
 	}

@@ -568,6 +568,33 @@ static bool vita_msgbox(int type, const char *body, const char *title)
 	return result.buttonId == SCE_MSG_DIALOG_BUTTON_ID_YES
 	    || result.buttonId == SCE_MSG_DIALOG_BUTTON_ID_OK;
 }
+
+struct VitaTextInputWait
+{
+	RGSSThreadData *threadData;
+	int framesSinceClosed;
+};
+
+static bool vita_textInputPending(void *data)
+{
+	VitaTextInputWait *w = static_cast<VitaTextInputWait *>(data);
+
+	/* Enter on the keyboard sends Return, which ends text input */
+	if (!w->threadData->acceptingTextInput)
+		return false;
+
+	if (SDL_IsScreenKeyboardShown(w->threadData->window))
+		return true;
+
+	/* Closed without Enter: give the event thread a moment to deliver
+	 * the text, then accept what was typed */
+	if (++w->framesSinceClosed > 10)
+	{
+		w->threadData->acceptingTextInput.clear();
+		return false;
+	}
+	return true;
+}
 #endif
 
 bool Oneshot::msgbox(int type, const char *body, const char *title)
@@ -684,6 +711,11 @@ std::string Oneshot::textinput(const char* prompt, int char_limit, const char* f
 	threadData.inputText.clear();
 	SDL_StartTextInput();
 
+#ifdef OS_VITA
+	/* The Vita's keyboard is a system dialog: frames must keep coming */
+	VitaTextInputWait wait = { &threadData, 0 };
+	shState->graphics().repaintForSystemDialog(vita_textInputPending, &wait);
+#else
 	// Main loop
 	while (threadData.acceptingTextInput) {
 		if (inputTextPrev != threadData.inputText) {
@@ -692,6 +724,7 @@ std::string Oneshot::textinput(const char* prompt, int char_limit, const char* f
 			inputTextPrev = threadData.inputText;
 		}
 	}
+#endif
 
 	// Disable text input
 	SDL_StopTextInput();

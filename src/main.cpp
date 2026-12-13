@@ -51,6 +51,7 @@
 
 #ifdef __vita__
 #include "vita/vita-platform.h"
+#include "vita/vita-overlay.h"
 /* The PS Vita screen; the 640x480 game is letterboxed inside it */
 #define VITA_SCREEN_W 960
 #define VITA_SCREEN_H 544
@@ -165,6 +166,11 @@ int rgssThreadFun(void *userdata)
 
 	/* Start script execution */
 	scriptBinding->execute();
+
+#ifdef __vita__
+	/* If the game ended with Niko leaving, show it on the "desktop" */
+	VitaOverlay::playNikoExit();
+#endif
 
 	threadData->rqTermAck.set();
 	threadData->ethread->requestTerminate();

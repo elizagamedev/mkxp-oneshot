@@ -39,6 +39,8 @@ class Bitmap : public Disposable
 {
 public:
 	Bitmap(const char *filename);
+	/* Takes ownership of imgSurf (freed here, or kept as a mega surface) */
+	explicit Bitmap(SDL_Surface *imgSurf);
 	Bitmap(int width, int height);
 	/* Clone constructor */
 	Bitmap(const Bitmap &other);
@@ -122,6 +124,8 @@ public:
 private:
 	void releaseResources();
 	const char *klassName() const { return "bitmap"; }
+
+	void initFromSurface(SDL_Surface *imgSurf);
 
 	BitmapPrivate *p;
 };
