@@ -58,6 +58,10 @@
 	#define OS_W32
 #elif defined __APPLE__
 	#define OS_OSX
+#elif defined __vita__
+	#define OS_VITA
+	/* From vitaGL.h, which clashes with mkxp's own GL declarations */
+	extern "C" void vglSwapBuffers(GLboolean has_commondialog);
 #else
 	#define OS_LINUX
 #endif
@@ -1102,6 +1106,27 @@ void Graphics::repaintWait(const AtomicFlag &exitCond, bool checkReset)
 
 	GLMeta::blitEnd();
 }
+
+#ifdef __vita__
+void Graphics::repaintForSystemDialog(bool (*keepGoing)(void *data), void *data)
+{
+	TEXFBO &lastFrame = p->screen.getPP().frontBuffer();
+	GLMeta::blitBeginScreen(p->winSize);
+	GLMeta::blitSource(lastFrame);
+
+	while (keepGoing(data))
+	{
+		FBO::clear();
+		p->metaBlitBufferFlippedScaled();
+		/* GL_TRUE: let the system dialog draw on top of this frame */
+		vglSwapBuffers(GL_TRUE);
+
+		p->threadData->ethread->notifyFrame();
+	}
+
+	GLMeta::blitEnd();
+}
+#endif
 
 void Graphics::addDisposable(Disposable *d)
 {

@@ -70,6 +70,12 @@ public:
 	/* Repaint screen with static image until exitCond
 	 * is set. Observes reset flag on top of shutdown
 	 * if "checkReset" */
+#ifdef __vita__
+	/* Keep showing the last frame while a system dialog (message box,
+	 * keyboard) draws over it. Loops until keepGoing(data) returns false. */
+	void repaintForSystemDialog(bool (*keepGoing)(void *data), void *data);
+#endif
+
 	void repaintWait(const AtomicFlag &exitCond,
 	                 bool checkReset = true);
 

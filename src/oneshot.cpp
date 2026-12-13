@@ -23,6 +23,16 @@
 	#include <security.h>
 	#include <shlobj.h>
 	#include <SDL2/SDL_syswm.h>
+#elif defined __vita__
+	#define OS_VITA
+	#include "vita/vita-platform.h"
+	#include "sharedstate.h"
+	#include "graphics.h"
+	#include <psp2/common_dialog.h>
+	#include <psp2/message_dialog.h>
+	#include <psp2/ctrl.h>
+	#include <string.h>
+	#include <algorithm>
 #elif defined __APPLE__ || __linux__
 	#include <stdlib.h>
 	#include <unistd.h>
@@ -188,6 +198,8 @@ Oneshot::Oneshot(RGSSThreadData &threadData) :
 	p->exiting = false;
 	#ifdef OS_W32
 		p->os = "windows";
+	#elif defined OS_VITA
+		p->os = "vita";
 	#elif defined OS_OSX
 		p->os = "macos";
 	#else
@@ -236,6 +248,12 @@ Oneshot::Oneshot(RGSSThreadData &threadData) :
 	p->docsPath = w32_fromWide(path);
 	p->gamePath = p->docsPath+"\\My Games";
 	p->journal = "_______.exe";
+#elif defined OS_VITA
+	p->lang = vitaLanguage();
+	p->userName = vitaUserName();
+	p->docsPath = vitaDocsPath();
+	p->gamePath = vitaDocsPath();
+	p->journal = vitaJournalName();
 #else
 	// Get language code
 	const char *lc_all = getenv("LC_ALL");
@@ -488,11 +506,77 @@ void Oneshot::setAllowExit(bool allowExit)
 	}
 }
 
+#ifdef OS_VITA
+/* Truncate to at most maxBytes without splitting a UTF-8 sequence */
+static std::string vita_utf8Truncate(const std::string &s, size_t maxBytes)
+{
+	if (s.size() <= maxBytes)
+		return s;
+	size_t end = maxBytes;
+	while (end > 0 && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80)
+		--end;
+	return s.substr(0, end);
+}
+
+static bool vita_dialogOrButtonsHeld(void *)
+{
+	if (sceMsgDialogGetStatus() == SCE_COMMON_DIALOG_STATUS_RUNNING)
+		return true;
+
+	/* Dialog closed: keep waiting until the confirming button is released,
+	 * so the same press doesn't also reach the game */
+	SceCtrlData pad;
+	memset(&pad, 0, sizeof(pad));
+	sceCtrlPeekBufferPositive(0, &pad, 1);
+	return (pad.buttons & (SCE_CTRL_CROSS | SCE_CTRL_CIRCLE)) != 0;
+}
+
+static bool vita_msgbox(int type, const char *body, const char *title)
+{
+	std::string text;
+	if (title && title[0])
+		text = std::string(title) + "\n\n";
+	text += body;
+	/* SceMsgDialog's user message limit is 512 bytes including terminator */
+	text = vita_utf8Truncate(text, 511);
+
+	SceMsgDialogUserMessageParam msgParam;
+	memset(&msgParam, 0, sizeof(msgParam));
+	msgParam.msg = reinterpret_cast<const SceChar8 *>(text.c_str());
+	msgParam.buttonType = (type == Oneshot::MSG_YESNO)
+		? SCE_MSG_DIALOG_BUTTON_TYPE_YESNO
+		: SCE_MSG_DIALOG_BUTTON_TYPE_OK;
+
+	SceMsgDialogParam param;
+	sceMsgDialogParamInit(&param);
+	param.mode = SCE_MSG_DIALOG_MODE_USER_MSG;
+	param.userMsgParam = &msgParam;
+
+	if (sceMsgDialogInit(&param) < 0)
+	{
+		Debug() << "sceMsgDialogInit failed; message was:" << text;
+		return false;
+	}
+
+	shState->graphics().repaintForSystemDialog(vita_dialogOrButtonsHeld, 0);
+
+	SceMsgDialogResult result;
+	memset(&result, 0, sizeof(result));
+	sceMsgDialogGetResult(&result);
+	sceMsgDialogTerm();
+
+	return result.buttonId == SCE_MSG_DIALOG_BUTTON_ID_YES
+	    || result.buttonId == SCE_MSG_DIALOG_BUTTON_ID_OK;
+}
+#endif
+
 bool Oneshot::msgbox(int type, const char *body, const char *title)
 {
 	if (!title)
 		title = "";
-#ifdef OS_LINUX
+#ifdef OS_VITA
+	return vita_msgbox(type, body, title);
+#elif defined OS_LINUX
 	linux_DialogData data = {type, body, title, 0};
 	gdk_threads_add_idle(linux_dialog, &data);
 	gtk_main();

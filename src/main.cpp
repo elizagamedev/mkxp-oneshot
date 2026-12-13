@@ -49,6 +49,15 @@
 
 #include "icon.png.xxd"
 
+#ifdef __vita__
+#include "vita/vita-platform.h"
+/* The PS Vita screen; the 640x480 game is letterboxed inside it */
+#define VITA_SCREEN_W 960
+#define VITA_SCREEN_H 544
+/* Ruby runs on the RGSS thread and needs a desktop-sized stack */
+#define VITA_RGSS_STACK_SIZE (8 * 1024 * 1024)
+#endif
+
 #ifdef STEAM
 #include "steamshim/steamshim_child.h"
 #else
@@ -236,6 +245,10 @@ static void setGamePathInRegistry() {
 
 int main(int argc, char *argv[])
 {
+#ifdef __vita__
+	vitaPlatformInit();
+#endif
+
 	SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 	SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
 	SDL_SetHint(SDL_HINT_VIDEO_HIGHDPI_DISABLED, "1");
@@ -264,8 +277,8 @@ int main(int argc, char *argv[])
 		return 0;
 	}
 
-#ifndef WORKDIR_CURRENT
-	/* set working directory */
+#if !defined(WORKDIR_CURRENT) && !defined(__vita__)
+	/* set working directory (on the Vita, vitaPlatformInit already did) */
 	char *dataDir = SDL_GetBasePath();
 	if (dataDir)
 	{
@@ -286,6 +299,12 @@ int main(int argc, char *argv[])
 	Config conf;
 	conf.read(argc, argv);
 
+#ifdef __vita__
+	conf.commonDataPath = vitaSavePath() + "/";
+	conf.gameFolder = vitaDataPath();
+	conf.fullscreen = false;
+#endif
+
 	if (!conf.gameFolder.empty())
 		if (chdir(conf.gameFolder.c_str()) != 0)
 		{
@@ -293,9 +312,12 @@ int main(int argc, char *argv[])
 			return 0;
 		}
 
+#ifndef __vita__
+	/* Helper-process mode for desktop effects; the Vita runs no helper processes */
 	extern int screenMain(Config &conf);
 	if (conf.screenMode)
 		return screenMain(conf);
+#endif
 
 	if (conf.windowTitle.empty())
 		conf.windowTitle = conf.game.title;
@@ -338,9 +360,15 @@ int main(int argc, char *argv[])
 	if (conf.fullscreen)
 		winFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 
+#ifdef __vita__
+	win = SDL_CreateWindow(conf.windowTitle.c_str(),
+	                       SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+	                       VITA_SCREEN_W, VITA_SCREEN_H, winFlags);
+#else
 	win = SDL_CreateWindow(conf.windowTitle.c_str(),
 	                       SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
 	                       conf.defScreenW, conf.defScreenH, winFlags);
+#endif
 
 	if (!win)
 	{
@@ -395,8 +423,14 @@ int main(int argc, char *argv[])
 	rtData.bindingUpdateMsg.post(loadBindings(conf));
 
 	/* Start RGSS thread */
+#ifdef __vita__
+	SDL_Thread *rgssThread =
+	        SDL_CreateThreadWithStackSize(rgssThreadFun, "rgss",
+	                                      VITA_RGSS_STACK_SIZE, &rtData);
+#else
 	SDL_Thread *rgssThread =
 	        SDL_CreateThread(rgssThreadFun, "rgss", &rtData);
+#endif
 
 	/* Start event processing */
 	eventThread.process(rtData);

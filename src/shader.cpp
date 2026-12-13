@@ -116,9 +116,15 @@ static void setupShaderSource(GLuint shader, GLenum type,
 {
 	static const char glesDefine[] = "#define GLSLES\n";
 	static const char fragDefine[] = "#define FRAGMENT_SHADER\n";
+#ifdef __vita__
+	/* vitaGL translates GLSL to Cg, where "texture" is reserved. The
+	 * sampler of that name is never looked up by name (unit 0), so
+	 * renaming it here is invisible to the engine. */
+	static const char vitaDefine[] = "#undef texture\n#define texture mkxp_texture\n";
+#endif
 
-	const GLchar *shaderSrc[4];
-	GLint shaderSrcSize[4];
+	const GLchar *shaderSrc[5];
+	GLint shaderSrcSize[5];
 	size_t i = 0;
 
 	if (gl.glsles)
@@ -127,6 +133,12 @@ static void setupShaderSource(GLuint shader, GLenum type,
 		shaderSrcSize[i] = sizeof(glesDefine)-1;
 		++i;
 	}
+
+#ifdef __vita__
+	shaderSrc[i] = vitaDefine;
+	shaderSrcSize[i] = sizeof(vitaDefine)-1;
+	++i;
+#endif
 
 	if (type == GL_FRAGMENT_SHADER)
 	{
