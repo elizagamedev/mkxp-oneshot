@@ -51,6 +51,10 @@ game data from your own copy of OneShot. No game assets are included.
 
 4. Launch **OneShot** from LiveArea.
 
+You can create `ux0:data/oneshot/` yourself in VitaShell. Or launch OneShot
+once without the game files: it creates the folder, says it can't find
+`Data/xScripts.rxdata`, and closes. Then copy the files in.
+
 The engine creates these folders on first run:
 
 | Path | Purpose |

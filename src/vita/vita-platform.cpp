@@ -115,7 +115,8 @@ void vitaPlatformInit()
 		if (f)
 		{
 			fputs("The Journal is built into OneShot on the PS Vita.\n"
-			      "Open it from the in-game Desktop (SELECT).\n", f);
+			      "Open it from the in-game Desktop: tap a black bar beside the\n"
+			      "game, double-tap the rear touchpad, or hold L+R for a second.\n", f);
 			fclose(f);
 		}
 	}

@@ -673,6 +673,15 @@ void EventThread::requestShowCursor(bool mode)
 
 void EventThread::showMessageBox(const char *body, int flags)
 {
+#ifdef __vita__
+	/* SDL's Vita message box only works with its GXM renderer, not the
+	 * vitaGL one used here: use the system dialog (shown from this, the
+	 * GL thread) so errors such as missing game files are visible */
+	(void) flags;
+	shState->oneshot().msgbox(Oneshot::MSG_ERR, body, shState->rtData().config.windowTitle.c_str());
+	resetInputStates();
+	return;
+#endif
 	msgBoxDone.clear();
 
 	SDL_Event event;
