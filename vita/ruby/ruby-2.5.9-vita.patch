@@ -1,0 +1,38 @@
+diff --git a/process.c b/process.c
+index 6c7a117..37349bb 100644
+--- a/process.c
++++ b/process.c
+@@ -1246,7 +1246,7 @@ exec_with_sh(const char *prog, char **argv, char **envp)
+ }
+ 
+ #else
+-#define try_with_sh(prog, argv, envp) (void)0
++#define try_with_sh(err, prog, argv, envp) (void)0
+ #endif
+ 
+ /* This function should be async-signal-safe.  Actually it is. */
+diff --git a/thread_pthread.c b/thread_pthread.c
+index 686c219..be77347 100644
+--- a/thread_pthread.c
++++ b/thread_pthread.c
+@@ -455,7 +455,9 @@ Init_native_thread(rb_thread_t *th)
+ #ifdef USE_UBF_LIST
+     native_mutex_initialize(&ubf_list_lock);
+ #endif
++#ifdef POSIX_SIGNAL
+     posix_signal(SIGVTALRM, null_func);
++#endif
+ }
+ 
+ static void
+@@ -1668,8 +1670,10 @@ rb_thread_create_timer_thread(void)
+ 	    return;
+ 	}
+ 
++#if USE_SLEEPY_TIMER_THREAD
+ 	/* validate pipe on this process */
+ 	timer_thread_pipe.owner_process = getpid();
++#endif
+ 	timer_thread.created = 1;
+     }
+ }

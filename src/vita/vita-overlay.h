@@ -8,7 +8,8 @@
 ** separate program, and one puzzle has you drag the game window off the
 ** edge of the screen. The Vita has no desktop, so this overlay provides
 ** one. It opens when the player taps either black bar beside the game
-** (or double-taps the rear touchpad), pauses the game, and offers:
+** (or double-taps the rear touchpad, or holds L+R for a second), pauses
+** the game, and offers:
 **
 **   Files      browse Documents, read .txt files, view images, and move
 **              files and folders between folders

@@ -1042,10 +1042,10 @@ void Overlay::run()
 	refreshJournal();
 	refreshWallpaper();
 
-	/* The touch that opened the Desktop is not a tap inside it: show the
-	 * Desktop and wait for that finger to lift before reading input */
+	/* The touch or L+R hold that opened the Desktop is not input for it:
+	 * show the Desktop and wait for it to be released before reading input */
 	in.poll();
-	for (int i = 0; i < 300 && in.touching; ++i)
+	for (int i = 0; i < 300 && (in.touching || (in.buttons & (SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER))); ++i)
 	{
 		drawFrame();
 		in.poll();
@@ -1137,6 +1137,11 @@ bool touchStarted = false;
 int prevFront = 0;
 int prevBack = 0;
 uint64_t lastBackTap = 0;
+uint64_t lrHeldSince = 0;
+
+/* Hold time for L+R to open the Desktop (the only way on PSTV, which has no
+ * touch screen). Long enough that the game's own use of L or R won't open it. */
+const uint64_t LR_HOLD_US = 1000000;
 
 } /* namespace */
 
@@ -1192,6 +1197,27 @@ bool requested()
 		prevBack = n;
 	}
 
+	/* L and R held down together for a second */
+	SceCtrlData pad;
+	memset(&pad, 0, sizeof(pad));
+	sceCtrlPeekBufferPositive(0, &pad, 1);
+	const unsigned lr = SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER;
+	if ((pad.buttons & lr) == lr)
+	{
+		uint64_t now = sceKernelGetProcessTimeWide();
+		if (!lrHeldSince)
+			lrHeldSince = now;
+		else if (now - lrHeldSince >= LR_HOLD_US)
+		{
+			want = true;
+			lrHeldSince = 0;
+		}
+	}
+	else
+	{
+		lrHeldSince = 0;
+	}
+
 	return want;
 }
 
@@ -1205,6 +1231,7 @@ void run()
 	memset(&t, 0, sizeof(t));
 	if (sceTouchPeek(SCE_TOUCH_PORT_FRONT, &t, 1) >= 0)
 		prevFront = t.reportNum;
+	lrHeldSince = 0;
 }
 
 void playNikoExit()
