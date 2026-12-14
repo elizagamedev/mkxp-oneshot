@@ -12,7 +12,7 @@ index 6c7a117..37349bb 100644
  
  /* This function should be async-signal-safe.  Actually it is. */
 diff --git a/thread_pthread.c b/thread_pthread.c
-index 686c219..59c196c 100644
+index 686c219..f70b5e9 100644
 --- a/thread_pthread.c
 +++ b/thread_pthread.c
 @@ -455,7 +455,9 @@ Init_native_thread(rb_thread_t *th)
@@ -54,7 +54,18 @@ index 686c219..59c196c 100644
  #elif defined __HAIKU__
      thread_info info;
      STACK_GROW_DIR_DETECTION;
-@@ -1668,8 +1685,10 @@ rb_thread_create_timer_thread(void)
+@@ -1014,7 +1031,9 @@ native_thread_create(rb_thread_t *th)
+ 	CHECK_ERR(pthread_attr_setstacksize(&attr, stack_size));
+ # endif
+ 
+-# ifdef HAVE_PTHREAD_ATTR_SETINHERITSCHED
++# if defined HAVE_PTHREAD_ATTR_SETINHERITSCHED && !defined __vita__
++	/* Vita: pthread-embedded sees SDL-created threads as priority 0, which
++	 * maps to an invalid kernel priority; keep the default explicit one. */
+ 	CHECK_ERR(pthread_attr_setinheritsched(&attr, PTHREAD_INHERIT_SCHED));
+ # endif
+ 	CHECK_ERR(pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED));
+@@ -1668,8 +1687,10 @@ rb_thread_create_timer_thread(void)
  	    return;
  	}
  
