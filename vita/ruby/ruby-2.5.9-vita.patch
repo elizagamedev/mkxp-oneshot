@@ -11,6 +11,36 @@ index 6c7a117..37349bb 100644
  #endif
  
  /* This function should be async-signal-safe.  Actually it is. */
+diff --git a/thread.c b/thread.c
+index 0cf48e3..6444ec3 100644
+--- a/thread.c
++++ b/thread.c
+@@ -3646,7 +3646,25 @@ rb_fd_select(int n, rb_fdset_t *readfds, rb_fdset_t *writefds, rb_fdset_t *excep
+         rb_fd_resize(n - 1, exceptfds);
+         e = rb_fd_ptr(exceptfds);
+     }
++#ifdef __vita__
++    /* newlib's select() is built on SceNet, which this port never loads:
++     * calling it jumps to address 0. Ruby only gets here to wait for
++     * regular files (always ready; e.g. a write retried after a timer
++     * interrupt) or to sleep, so emulate exactly that. */
++    {
++        int i, ready = 0;
++        for (i = 0; i < n; i++) {
++            if (r && FD_ISSET(i, r)) ready++;
++            if (w && FD_ISSET(i, w)) ready++;
++            if (e) FD_CLR(i, e);
++        }
++        if (!ready && timeout)
++            usleep((useconds_t)timeout->tv_sec * 1000000 + timeout->tv_usec);
++        return ready;
++    }
++#else
+     return select(n, r, w, e, timeout);
++#endif
+ }
+ 
+ #define rb_fd_no_init(fds) ((void)((fds)->fdset = 0), (void)((fds)->maxfd = 0))
 diff --git a/thread_pthread.c b/thread_pthread.c
 index 686c219..f70b5e9 100644
 --- a/thread_pthread.c
