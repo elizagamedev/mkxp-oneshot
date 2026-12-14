@@ -4,9 +4,9 @@ This is a PS Vita port of the **mkxp-oneshot engine**, the open-source runtime
 that OneShot (Steam) runs on. The VPK contains **only the engine**. You supply the
 game data from your own copy of OneShot. No game assets are included.
 
-> **Status:** the code builds and links with VitaSDK and packages into a VPK. It
-> has **not** been run on a real Vita or PSTV yet. Expect rough edges. See
-> [Known limitations](#known-limitations).
+> **Status:** runs on a real PS Vita (version 01.05): the game starts, plays,
+> and the in-game menus work. Only part of the game has been played so far,
+> so expect rough edges. See [Known limitations](#known-limitations).
 
 ## What you need on the Vita
 
@@ -156,8 +156,10 @@ The art is original placeholder artwork, not taken from the game.
 
 ## Known limitations
 
-- **Untested on hardware.** Performance, memory use and the shader translation
-  have not been checked on a real device. The CPU is set to 444 MHz.
+- **Lightly tested on hardware.** Early game and menus run on a real Vita;
+  later puzzles and the Desktop screen haven't been tried there yet. The CPU
+  is set to 444 MHz. If it crashes (error C2-12828-1), the crash dump in
+  `ux0:data/` (`psp2core-*.psp2dmp`) shows where.
 - **Steam features are off:** achievements, cloud saves and the Steam username.
   The game uses your PSN online ID as the player's name.
 - **Razer Chroma** effects are ignored.
