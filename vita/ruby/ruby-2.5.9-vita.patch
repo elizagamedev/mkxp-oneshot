@@ -12,7 +12,7 @@ index 6c7a117..37349bb 100644
  
  /* This function should be async-signal-safe.  Actually it is. */
 diff --git a/thread_pthread.c b/thread_pthread.c
-index 686c219..be77347 100644
+index 686c219..59c196c 100644
 --- a/thread_pthread.c
 +++ b/thread_pthread.c
 @@ -455,7 +455,9 @@ Init_native_thread(rb_thread_t *th)
@@ -25,7 +25,36 @@ index 686c219..be77347 100644
  }
  
  static void
-@@ -1668,8 +1670,10 @@ rb_thread_create_timer_thread(void)
+@@ -498,6 +500,12 @@ size_t pthread_get_stacksize_np(pthread_t);
+ #define STACKADDR_AVAILABLE 1
+ #elif defined __HAIKU__
+ #define STACKADDR_AVAILABLE 1
++#elif defined __vita__
++/* No pthread_getattr_np: ask the kernel for the calling thread's stack.
++ * Without this, Thread.new raises "ruby engine can initialize only in the
++ * main thread" inside the new native thread. */
++#include <psp2/kernel/threadmgr.h>
++#define STACKADDR_AVAILABLE 1
+ #elif defined __ia64 && defined _HPUX_SOURCE
+ #include <sys/dyntune.h>
+ 
+@@ -619,6 +627,15 @@ get_stack(void **addr, size_t *size)
+        calculated by thinfo.__pi_stackend - thinfo.__pi_stackaddr. */
+     *size = thinfo.__pi_stackend - thinfo.__pi_stackaddr;
+     STACK_DIR_UPPER((void)0, (void)(*addr = (char *)*addr + *size));
++#elif defined __vita__
++    SceKernelThreadInfo info;
++    STACK_GROW_DIR_DETECTION;
++    memset(&info, 0, sizeof(info));
++    info.size = sizeof(info);
++    if (sceKernelGetThreadInfo(sceKernelGetThreadId(), &info) < 0) return -1;
++    *addr = info.stack; /* lowest address of the stack block */
++    *size = (size_t)info.stackSize;
++    STACK_DIR_UPPER((void)0, (void)(*addr = (char *)*addr + *size));
+ #elif defined __HAIKU__
+     thread_info info;
+     STACK_GROW_DIR_DETECTION;
+@@ -1668,8 +1685,10 @@ rb_thread_create_timer_thread(void)
  	    return;
  	}
  

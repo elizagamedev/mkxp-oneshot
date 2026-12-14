@@ -366,7 +366,7 @@ if(VITA)
 	# The game's own compiled scripts (xScripts.rxdata) come with the user's game files
 	set(VITA_APP_NAME "OneShot")
 	set(VITA_TITLEID  "ONESHOT01")
-	set(VITA_VERSION  "01.05") # bump for every VPK handed out; shown under Information in LiveArea
+	set(VITA_VERSION  "01.06") # bump for every VPK handed out; shown under Information in LiveArea
 	set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12") # extended RAM mode
 	target_compile_definitions(${PROJECT_NAME} PRIVATE VITA_APP_VERSION="${VITA_VERSION}")
 	vita_create_self(eboot.bin ${PROJECT_NAME} UNSAFE)
