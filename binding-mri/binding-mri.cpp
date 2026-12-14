@@ -476,6 +476,102 @@ static void runRMXPScripts(BacktraceData &btData)
 		rb_ary_store(script, 3, rb_str_new_cstr(decodeBuffer.c_str()));
 	}
 
+#ifdef __vita__
+	{
+		static const char vitaPerfScript[] = R"VITARUBY(
+# Vita port: performance log, written to ux0:data/oneshot/perf.txt every 2 s.
+# Splits each frame into script time (by part) and drawing time.
+module VitaPerf
+  PATH = "ux0:data/oneshot/perf.txt"
+  T = Hash.new(0.0)
+  @frames = 0
+  @gfx = 0.0
+  @hooked = false
+  @last = nil
+
+  def self.now
+    Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
+
+  def self.wrap(klass, meth, key)
+    orig = klass.instance_method(meth)
+    klass.send(:define_method, meth) do |*a, &b|
+      t = VitaPerf.now
+      begin
+        orig.bind(self).call(*a, &b)
+      ensure
+        VitaPerf::T[key] += VitaPerf.now - t
+      end
+    end
+  end
+
+  def self.hook
+    return if @hooked
+    return unless defined?(::Game_Map) && defined?(::Interpreter) &&
+                  defined?(::Spriteset_Map) && defined?(::Game_Player)
+    @hooked = true
+    wrap(::Game_Map, :update, :map)
+    wrap(::Interpreter, :update, :interp)
+    wrap(::Game_Player, :update, :player)
+    wrap(::Spriteset_Map, :update, :sprites)
+    File.open(PATH, "w") do |f|
+      f.puts "times are ms per frame; script = everything outside Graphics.update"
+      f.puts "map includes events (and their parallel interpreters); interp also counts those"
+    end
+  end
+
+  def self.after_update(gfx)
+    hook
+    return unless @hooked
+    @frames += 1
+    @gfx += gfx
+    t = now
+    @last ||= t
+    return if t - @last < 2.0
+    elapsed = t - @last
+    n = @frames
+    drawn, skipped, draws, comp, swap, idle = Graphics.vita_perf
+    ms = lambda { |v| format("%.1f", v * 1000.0 / n) }
+    us = lambda { |v| format("%.1f", v / 1000.0 / n) }
+    where = ""
+    begin
+      where = format("map %d (%d,%d)", $game_map.map_id, $game_player.x, $game_player.y)
+    rescue Exception
+    end
+    line = format("%s fps %.1f | frame %s | script %s [map %s interp %s player %s sprites %s] | gfx %s [compose %s present %s idle %s] | draws/frame %d | skipped %d/%d",
+                  where, n / elapsed, ms.call(elapsed), ms.call(elapsed - @gfx),
+                  ms.call(T[:map]), ms.call(T[:interp]), ms.call(T[:player]), ms.call(T[:sprites]),
+                  ms.call(@gfx), us.call(comp), us.call(swap), us.call(idle),
+                  drawn > 0 ? draws / drawn : 0, skipped, n)
+    File.open(PATH, "a") { |f| f.puts line }
+    T.clear
+    @frames = 0
+    @gfx = 0.0
+    @last = t
+  end
+end
+
+class << Graphics
+  alias_method :__vita_perf_update, :update
+  def update(*a)
+    t = VitaPerf.now
+    r = __vita_perf_update(*a)
+    begin
+      VitaPerf.after_update(VitaPerf.now - t)
+    rescue Exception
+    end
+    r
+  end
+end
+)VITARUBY";
+		int state = 0;
+		evalString(newStringUTF8(vitaPerfScript, sizeof(vitaPerfScript) - 1),
+		           rb_str_new_cstr("vita-perf"), &state);
+		if (state)
+			rb_set_errinfo(Qnil); /* never let the log stop the game */
+	}
+#endif
+
 	/* Execute preloaded scripts */
 	for (std::set<std::string>::iterator i = conf.preloadScripts.begin();
 	     i != conf.preloadScripts.end(); ++i)

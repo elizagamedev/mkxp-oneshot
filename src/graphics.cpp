@@ -331,6 +331,24 @@ private:
 /* Nanoseconds per second */
 #define NS_PER_S 1000000000
 
+#ifdef __vita__
+/* Frame cost counters for the performance log (see Graphics::vitaTakePerf) */
+static struct
+{
+	uint32_t draws, frames, skipped;
+	uint64_t compose, swap, idle; /* performance counter ticks */
+} vitaPerf;
+
+static _PFNGLDRAWELEMENTSPROC vitaRealDrawElements;
+
+static void APIENTRY vitaCountDrawElements(GLenum mode, GLsizei count,
+                                           GLenum type, const GLvoid *indices)
+{
+	++vitaPerf.draws;
+	vitaRealDrawElements(mode, count, type, indices);
+}
+#endif
+
 struct FPSLimiter
 {
 	uint64_t lastTickCount;
@@ -522,6 +540,11 @@ struct GraphicsPrivate
 
 		fpsLimiter.resetFrameAdjust();
 
+#ifdef __vita__
+		vitaRealDrawElements = gl.DrawElements;
+		gl.DrawElements = vitaCountDrawElements;
+#endif
+
 		obscuredTex = TEX::gen();
 		TEX::bind(obscuredTex);
 		TEX::setRepeat(false);
@@ -596,9 +619,19 @@ struct GraphicsPrivate
 
 	void swapGLBuffer()
 	{
+#ifdef __vita__
+		uint64_t t0 = SDL_GetPerformanceCounter();
+		fpsLimiter.delay();
+		uint64_t t1 = SDL_GetPerformanceCounter();
+		FBO::unbind();
+		SDL_GL_SwapWindow(threadData->window);
+		vitaPerf.idle += t1 - t0;
+		vitaPerf.swap += SDL_GetPerformanceCounter() - t1;
+#else
 		fpsLimiter.delay();
 		FBO::unbind();
 		SDL_GL_SwapWindow(threadData->window);
+#endif
 
 		++frameCount;
 
@@ -630,7 +663,14 @@ struct GraphicsPrivate
 			TEX::uploadSubImage(0, 0, 640, 480, shState->oneshot().obscuredMap().data(), GL_LUMINANCE);
 			shState->oneshot().obscuredDirty = false;
 		}
+#ifdef __vita__
+		uint64_t t0 = SDL_GetPerformanceCounter();
 		screen.composite();
+		vitaPerf.compose += SDL_GetPerformanceCounter() - t0;
+		++vitaPerf.frames;
+#else
+		screen.composite();
+#endif
 
 		GLMeta::blitBeginScreen(winSize);
 		GLMeta::blitSource(screen.getPP().frontBuffer());
@@ -718,6 +758,7 @@ void Graphics::update(bool limitFps)
 		else if (p->fpsLimiter.frameSkipRequired() && p->threadData->config.frameSkip)
 		{
 			++vitaSkipped;
+			++vitaPerf.skipped;
 			p->fpsLimiter.delay();
 			++p->frameCount;
 			p->threadData->ethread->notifyFrame();
@@ -1211,6 +1252,19 @@ void Graphics::vitaEndFrame()
 	FBO::unbind();
 	SDL_GL_SwapWindow(p->threadData->window);
 	p->threadData->ethread->notifyFrame();
+}
+
+void Graphics::vitaTakePerf(unsigned out[6])
+{
+	const double usPerTick = 1e6 / (double) SDL_GetPerformanceFrequency();
+
+	out[0] = vitaPerf.frames;
+	out[1] = vitaPerf.skipped;
+	out[2] = vitaPerf.draws;
+	out[3] = (unsigned) (vitaPerf.compose * usPerTick);
+	out[4] = (unsigned) (vitaPerf.swap * usPerTick);
+	out[5] = (unsigned) (vitaPerf.idle * usPerTick);
+	memset(&vitaPerf, 0, sizeof(vitaPerf));
 }
 
 bool Graphics::vitaShutdownRequested() const

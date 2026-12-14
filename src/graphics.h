@@ -86,6 +86,9 @@ public:
 	                    bool smooth);
 	void vitaEndFrame();                /* present */
 	bool vitaShutdownRequested() const;
+	/* drawn frames, skipped frames, draw calls, and microseconds spent
+	 * composing, presenting and idling since the last call */
+	void vitaTakePerf(unsigned out[6]);
 #endif
 
 	void repaintWait(const AtomicFlag &exitCond,

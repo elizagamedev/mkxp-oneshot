@@ -210,9 +210,30 @@ DEF_GRA_PROP_B(Frameskip)
 	_rb_define_module_function(module, prop_name_s "=", graphics##Set##PropName); \
 }
 
+#ifdef __vita__
+/* Graphics.vita_perf -> [frames drawn, frames skipped, draw calls,
+ * compose us, present us, idle us] since the previous call */
+RB_METHOD(graphicsVitaPerf)
+{
+	RB_UNUSED_PARAM;
+
+	unsigned v[6];
+	shState->graphics().vitaTakePerf(v);
+
+	VALUE ary = rb_ary_new2(6);
+	for (int i = 0; i < 6; ++i)
+		rb_ary_push(ary, UINT2NUM(v[i]));
+	return ary;
+}
+#endif
+
 void graphicsBindingInit()
 {
 	VALUE module = rb_define_module("Graphics");
+
+#ifdef __vita__
+	_rb_define_module_function(module, "vita_perf", graphicsVitaPerf);
+#endif
 
 	_rb_define_module_function(module, "update", graphicsUpdate);
 	_rb_define_module_function(module, "freeze", graphicsFreeze);
