@@ -415,10 +415,19 @@ struct WindowPrivate
 
 	void redrawBaseTex()
 	{
+#ifndef __vita__
 		/* Discard old buffer */
 		TEX::bind(baseTex.tex);
 		TEX::allocEmpty(baseTex.width, baseTex.height);
 		TEX::unbind();
+#else
+		/* Not on the Vita: re-allocating a texture that is attached to an FBO
+		 * makes vitaGL rebuild that framebuffer's GXM scene. Doing that every
+		 * frame while a window fades (opacity < 255, e.g. opening the menu)
+		 * let sceGxmBeginScene fail, and vitaGL then crashed writing through
+		 * an unreserved uniform buffer in update_scissor_test. The orphaning
+		 * is only a driver hint; the clear below repaints the whole texture. */
+#endif
 
 		FBO::bind(baseTex.fbo);
 		glState.viewport.pushSet(IntRect(0, 0, baseTex.width, baseTex.height));
