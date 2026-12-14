@@ -704,6 +704,34 @@ void Graphics::update(bool limitFps)
 
 	if (limitFps)
 	{
+#ifdef __vita__
+		/* When even a frame without drawing takes longer than 1/60 s (the
+		 * busier outdoor maps), the limiter never catches up and would skip
+		 * drawing forever while the game keeps running. Draw at least every
+		 * third frame, and stop trying to catch up after that. */
+		static int vitaSkipped = 0;
+		if (p->fpsLimiter.frameSkipRequired() && vitaSkipped >= 2)
+		{
+			p->fpsLimiter.resetFrameAdjust();
+			vitaSkipped = 0;
+		}
+		else if (p->fpsLimiter.frameSkipRequired() && p->threadData->config.frameSkip)
+		{
+			++vitaSkipped;
+			p->fpsLimiter.delay();
+			++p->frameCount;
+			p->threadData->ethread->notifyFrame();
+
+			return;
+		}
+		else
+		{
+			if (p->fpsLimiter.frameSkipRequired())
+				p->fpsLimiter.resetFrameAdjust(); /* frame skipping is off */
+			vitaSkipped = 0;
+		}
+
+#else
 		if (p->fpsLimiter.frameSkipRequired())
 		{
 			if (p->threadData->config.frameSkip)
@@ -721,6 +749,7 @@ void Graphics::update(bool limitFps)
 				p->fpsLimiter.resetFrameAdjust();
 			}
 		}
+#endif
 	}
 	else
 	{
