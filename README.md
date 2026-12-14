@@ -1,3 +1,15 @@
+# OneShot for PS Vita
+
+This branch ports the mkxp-oneshot engine to the **PS Vita**. Install the VPK
+from [Releases](../../releases), then copy the game files from **your own
+Steam copy of OneShot** to `ux0:data/oneshot`. No game files are included.
+
+**[Installation, controls and build instructions → vita/README.md](vita/README.md)**
+
+Status: runs on a real Vita (version 01.05); not yet played all the way through.
+
+---
+
 # mkxp-oneshot
 
 This is a specialized fork of [mkxp by Ancurio](https://github.com/Ancurio/mkxp) designed for [*OneShot*](http://oneshot-game.com/).
