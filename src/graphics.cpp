@@ -1191,6 +1191,21 @@ bool Graphics::vitaShutdownRequested() const
 
 void Graphics::repaintForSystemDialog(bool (*keepGoing)(void *data), void *data)
 {
+	/* Scripts open message boxes from a new Ruby thread (EdText.msgbox).
+	 * SDL tracks the current GL window per thread and silently refuses to
+	 * swap on a thread where it was never made current: no frame would be
+	 * presented, the dialog would never show, and vitaGL would keep piling
+	 * draws into one scene until it ran out of memory and crashed.
+	 * The vitaGL backend's MakeCurrent clears the bound framebuffer to
+	 * (0,0,0,0), so bind the screen first and restore the cached clear
+	 * colour afterwards. */
+	if (SDL_GL_GetCurrentWindow() != p->threadData->window)
+	{
+		FBO::unbind();
+		SDL_GL_MakeCurrent(p->threadData->window, p->glCtx);
+		glState.clearColor.refresh();
+	}
+
 	TEXFBO &lastFrame = p->screen.getPP().frontBuffer();
 	GLMeta::blitBeginScreen(p->winSize);
 	GLMeta::blitSource(lastFrame);
