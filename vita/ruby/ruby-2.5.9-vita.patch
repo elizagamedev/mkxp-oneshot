@@ -42,10 +42,43 @@ index 0cf48e3..6444ec3 100644
  
  #define rb_fd_no_init(fds) ((void)((fds)->fdset = 0), (void)((fds)->maxfd = 0))
 diff --git a/thread_pthread.c b/thread_pthread.c
-index 686c219..f70b5e9 100644
+index 686c219..f8c1cd1 100644
 --- a/thread_pthread.c
 +++ b/thread_pthread.c
-@@ -455,7 +455,9 @@ Init_native_thread(rb_thread_t *th)
+@@ -55,7 +55,11 @@ static struct {
+ 
+ #if defined(HAVE_PTHREAD_CONDATTR_SETCLOCK) && defined(HAVE_CLOCKID_T) && \
+     defined(CLOCK_REALTIME) && defined(CLOCK_MONOTONIC) && \
+-    defined(HAVE_CLOCK_GETTIME) && defined(HAVE_PTHREAD_CONDATTR_INIT)
++    defined(HAVE_CLOCK_GETTIME) && defined(HAVE_PTHREAD_CONDATTR_INIT) && \
++    !defined(__vita__)
++/* Vita: pthread-embedded accepts pthread_condattr_setclock(CLOCK_MONOTONIC)
++ * but its timed waits always compare against CLOCK_REALTIME, so monotonic
++ * deadlines are already in the past and the timer thread spins. */
+ #define USE_MONOTONIC_COND 1
+ #else
+ #define USE_MONOTONIC_COND 0
+@@ -385,11 +389,19 @@ native_cond_timeout(rb_nativethread_cond_t *cond, struct timespec timeout_rel)
+ 	rb_bug("unsupported clockid %"PRIdVALUE, (SIGNED_VALUE)cond->clockid);
+ #endif
+ 
++#ifdef __vita__
++    /* the same clock pthread-embedded's timed waits measure against */
++    (void)tv;
++    ret = clock_gettime(CLOCK_REALTIME, &now);
++    if (ret != 0)
++	rb_sys_fail("clock_gettime()");
++#else
+     ret = gettimeofday(&tv, 0);
+     if (ret != 0)
+ 	rb_sys_fail(0);
+     now.tv_sec = tv.tv_sec;
+     now.tv_nsec = tv.tv_usec * 1000;
++#endif
+ 
+ #if USE_MONOTONIC_COND
+   out:
+@@ -455,7 +467,9 @@ Init_native_thread(rb_thread_t *th)
  #ifdef USE_UBF_LIST
      native_mutex_initialize(&ubf_list_lock);
  #endif
@@ -55,7 +88,7 @@ index 686c219..f70b5e9 100644
  }
  
  static void
-@@ -498,6 +500,12 @@ size_t pthread_get_stacksize_np(pthread_t);
+@@ -498,6 +512,12 @@ size_t pthread_get_stacksize_np(pthread_t);
  #define STACKADDR_AVAILABLE 1
  #elif defined __HAIKU__
  #define STACKADDR_AVAILABLE 1
@@ -68,7 +101,7 @@ index 686c219..f70b5e9 100644
  #elif defined __ia64 && defined _HPUX_SOURCE
  #include <sys/dyntune.h>
  
-@@ -619,6 +627,15 @@ get_stack(void **addr, size_t *size)
+@@ -619,6 +639,15 @@ get_stack(void **addr, size_t *size)
         calculated by thinfo.__pi_stackend - thinfo.__pi_stackaddr. */
      *size = thinfo.__pi_stackend - thinfo.__pi_stackaddr;
      STACK_DIR_UPPER((void)0, (void)(*addr = (char *)*addr + *size));
@@ -84,7 +117,7 @@ index 686c219..f70b5e9 100644
  #elif defined __HAIKU__
      thread_info info;
      STACK_GROW_DIR_DETECTION;
-@@ -1014,7 +1031,9 @@ native_thread_create(rb_thread_t *th)
+@@ -1014,7 +1043,9 @@ native_thread_create(rb_thread_t *th)
  	CHECK_ERR(pthread_attr_setstacksize(&attr, stack_size));
  # endif
  
@@ -95,7 +128,7 @@ index 686c219..f70b5e9 100644
  	CHECK_ERR(pthread_attr_setinheritsched(&attr, PTHREAD_INHERIT_SCHED));
  # endif
  	CHECK_ERR(pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED));
-@@ -1668,8 +1687,10 @@ rb_thread_create_timer_thread(void)
+@@ -1668,8 +1699,10 @@ rb_thread_create_timer_thread(void)
  	    return;
  	}
  
