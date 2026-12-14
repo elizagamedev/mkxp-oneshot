@@ -241,6 +241,14 @@ Viewport *ViewportElement::getViewport() const
 
 void ViewportElement::setViewport(Viewport *viewport)
 {
+	/* Scripts often reassign the same viewport every frame (OneShot does
+	 * for every character's light sprite). Re-linking walks the whole
+	 * z-sorted element list, which made those frames O(n^2). Draw order
+	 * is a strict (z, creation) order, so staying put is equivalent. */
+	Scene *target = viewport ? static_cast<Scene *>(viewport) : shState->screen();
+	if (viewport == m_viewport && scene == target)
+		return;
+
 	m_viewport = viewport;
 	setScene(viewport ? *viewport : *shState->screen());
 	onViewportChange();
