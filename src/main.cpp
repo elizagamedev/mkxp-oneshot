@@ -367,9 +367,12 @@ int main(int argc, char *argv[])
 		winFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 
 #ifdef __vita__
+	/* SDL initializes vitaGL while creating the window (see vita-platform.h) */
+	vitaReserveMemoryForGL();
 	win = SDL_CreateWindow(conf.windowTitle.c_str(),
 	                       SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
 	                       VITA_SCREEN_W, VITA_SCREEN_H, winFlags);
+	vitaReleaseMemoryForGL();
 #else
 	win = SDL_CreateWindow(conf.windowTitle.c_str(),
 	                       SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,

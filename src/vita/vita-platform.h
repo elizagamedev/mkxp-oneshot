@@ -29,6 +29,13 @@ std::string vitaDocsPath();  /* stands in for the user's Documents folder */
 std::string vitaUserName();  /* PSN online ID / system username */
 std::string vitaLanguage();  /* POSIX-style code, e.g. "en_US", "ja_JP" */
 
+/* vitaGL claims all free memory but 12 MB when SDL creates the window, and
+ * every GXM render target (one per framebuffer drawn into) plus the RGSS
+ * thread's stack later come out of that remainder. Hold some back while
+ * the window is created, then give it back. */
+void vitaReserveMemoryForGL();
+void vitaReleaseMemoryForGL();
+
 /* File name the scripts use for the Journal (see vitaPlatformInit). */
 const char *vitaJournalName();
 

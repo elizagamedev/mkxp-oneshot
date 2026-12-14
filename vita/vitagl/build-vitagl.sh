@@ -18,6 +18,7 @@ SRC=${VITAGL_SRC:-$PWD/vitaGL}
 cd "$SRC"
 git checkout a226645aa83088ec6824b3e2c695c9bdf5b51217
 git apply "$HERE/vitagl-a226645-rt.patch"
-make NO_DEBUG=1 SHARED_RENDERTARGETS=2 -j"$(nproc)"
+# LOG_ERRORS=1: GPU errors go to the console log, which Vita crash dumps keep
+make NO_DEBUG=1 SHARED_RENDERTARGETS=2 LOG_ERRORS=1 -j"$(nproc)"
 cp libvitaGL.a "$VITASDK/arm-vita-eabi/lib/libvitaGL.a"
 cp source/vitaGL.h "$VITASDK/arm-vita-eabi/include/vitaGL.h"

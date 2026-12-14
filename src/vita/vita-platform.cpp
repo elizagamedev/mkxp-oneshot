@@ -8,6 +8,7 @@
 
 #include <psp2/apputil.h>
 #include <psp2/kernel/clib.h>
+#include <psp2/kernel/sysmem.h>
 #include <psp2/io/stat.h>
 #include <psp2/power.h>
 #include <psp2/system_param.h>
@@ -150,4 +151,29 @@ std::string vitaLanguage()
 const char *vitaJournalName()
 {
 	return VITA_JOURNAL_NAME;
+}
+
+/* Crash dumps from hardware showed the game partition down to 0.2-1.9 MB
+ * free when sceGxmCreateRenderTarget failed (vitaGL then crashed beginning a
+ * scene). Holding this much back while vitaGL sizes its RAM pool leaves room
+ * for the render targets and the 8 MB RGSS stack; vitaGL's pool is that much
+ * smaller (it was ~133 MB), video memory is not affected. */
+#define VITA_GL_HEADROOM (32 * 1024 * 1024)
+
+static SceUID s_glHeadroom = -1;
+
+void vitaReserveMemoryForGL()
+{
+	if (s_glHeadroom < 0)
+		s_glHeadroom = sceKernelAllocMemBlock("mkxp_gl_headroom", SCE_KERNEL_MEMBLOCK_TYPE_USER_RW,
+		                                      VITA_GL_HEADROOM, NULL);
+}
+
+void vitaReleaseMemoryForGL()
+{
+	if (s_glHeadroom >= 0)
+	{
+		sceKernelFreeMemBlock(s_glHeadroom);
+		s_glHeadroom = -1;
+	}
 }
