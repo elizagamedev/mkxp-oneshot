@@ -154,6 +154,18 @@ BDescVec genDefaultBindings()
 	addGcAxisBinding(d, SDL_CONTROLLER_AXIS_TRIGGERLEFT,  Positive, Input::Deactivate);
 	addGcAxisBinding(d, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, Positive, Input::Run       );
 
+#ifdef __vita__
+	/* The Vita has no analog triggers: put the right trigger's Run on the
+	 * R button too (R keeps its own meaning; Square also runs) */
+	{
+		BindingDesc desc;
+		desc.src.type = CButton;
+		desc.src.d.jb = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER;
+		desc.target = Input::Run;
+		d.push_back(desc);
+	}
+#endif
+
 	return d;
 }
 

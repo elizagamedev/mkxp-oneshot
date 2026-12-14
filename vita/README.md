@@ -72,11 +72,11 @@ reset, the same as on PC.
 | D-pad / left stick | Move |
 | Cross | Action / confirm |
 | Circle | Cancel |
-| Square | Run |
+| Square or R | Run (hold) |
 | Triangle | Items |
 | START | Menu |
 | SELECT | Deactivate |
-| L / R | L / R |
+| L / R | L / R (R also runs) |
 
 These are the PC version's gamepad bindings. The Vita has no keyboard, so the
 engine's F1 key-binding screen can't be opened.
