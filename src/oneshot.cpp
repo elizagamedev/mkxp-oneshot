@@ -302,6 +302,9 @@ Oneshot::Oneshot(RGSSThreadData &threadData) :
 	#endif
 #endif
 
+#ifdef OS_VITA
+	Debug() << "Vita port    :" << VITA_APP_VERSION;
+#endif
 	Debug() << "Game path    :" << p->gamePath;
 	Debug() << "Docs path    :" << p->docsPath;
 
