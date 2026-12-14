@@ -1,8 +1,16 @@
 # OneShot for PS Vita
 
-This branch ports the mkxp-oneshot engine to the **PS Vita**. Install the VPK
-from [Releases](../../releases), then copy the game files from **your own
-Steam copy of OneShot** to `ux0:data/oneshot`. No game files are included.
+This branch ports the mkxp-oneshot engine to the **PS Vita**. No game files
+are included: you need your own Steam copy of OneShot.
+
+1. **Install `libshacccg.suprx` first, or the game will only show a black
+   screen.** Get [ShaRKBR33D](https://github.com/Rinnegatamante/ShaRKBR33D/releases),
+   install its VPK with VitaShell, run it once, and it installs the file for
+   you. You only need to do this once (other homebrew uses it too).
+2. Install `oneshot.vpk` from [Releases](../../releases) with VitaShell.
+3. Copy the game folders (`Audio`, `Data`, `Fonts`, `Graphics`, `Languages`,
+   `Wallpaper`) from your Steam OneShot folder to `ux0:data/oneshot`, and the
+   Journal pictures from `journal/unix/images/` to `ux0:data/oneshot/Journal`.
 
 **[Installation, controls and build instructions → vita/README.md](vita/README.md)**
 

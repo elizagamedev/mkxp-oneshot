@@ -20,8 +20,12 @@ game data from your own copy of OneShot. No game assets are included.
 
 ## Installing
 
-1. Install `oneshot.vpk` with VitaShell.
-2. Create `ux0:data/oneshot/` and copy these folders **from your Steam
+1. **Install `libshacccg.suprx`** if you haven't already. Without it the game
+   shows only a black screen. Download the
+   [ShaRKBR33D](https://github.com/Rinnegatamante/ShaRKBR33D/releases) VPK,
+   install it with VitaShell, open it once, and it extracts the file for you.
+2. Install `oneshot.vpk` with VitaShell.
+3. Create `ux0:data/oneshot/` and copy these folders **from your Steam
    install folder** (Steam → OneShot → Manage → Browse local files) into it:
 
    ```
@@ -36,7 +40,7 @@ game data from your own copy of OneShot. No game assets are included.
 
    You don't need the `.exe`/`.dll` files, `_______.exe` or `steam_api*`.
 
-3. Copy the Journal images from this repository's `journal/unix/images/`
+4. Copy the Journal images from this repository's `journal/unix/images/`
    to `ux0:data/oneshot/Journal/`, keeping the language subfolders:
 
    ```
@@ -49,7 +53,7 @@ game data from your own copy of OneShot. No game assets are included.
    Vita it is a page of the in-game Desktop (see below), and these files are what
    it shows. Several puzzles can't be solved without them.
 
-4. Launch **OneShot** from LiveArea.
+5. Launch **OneShot** from LiveArea.
 
 You can create `ux0:data/oneshot/` yourself in VitaShell. Or launch OneShot
 once without the game files: it creates the folder, says it can't find
