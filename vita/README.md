@@ -125,7 +125,13 @@ Linux with VitaSDK (gcc 15).
    ```bash
    cmake --build sdlsound-vita --target install
    ```
-3. **Ruby 2.5.9**, cross-compiled. The scripts are in `vita/ruby/`:
+3. **vitaGL with shared render targets.** Run `vita/vitagl/build-vitagl.sh`.
+   It rebuilds the vdpm package's vitaGL commit with `SHARED_RENDERTARGETS=2`
+   plus a small patch, and installs it over the vdpm copy. The stock build
+   gives every framebuffer its own render target. The GPU allows only 48, so
+   the game crashes once it has drawn into too many windows (opening the menu
+   was the first place this showed up).
+4. **Ruby 2.5.9**, cross-compiled. The scripts are in `vita/ruby/`:
    - A native Ruby 2.5 on the build host, used as `BASERUBY`.
    - Bison **3.4**. Bison 3.8 can't build Ruby 2.5's `parse.y`.
    - Autoconf **2.69**, to regenerate `configure`.
@@ -136,7 +142,7 @@ Linux with VitaSDK (gcc 15).
    - Run `RUBY_SRC=/path/to/ruby BASERUBY=/path/to/ruby25 vita/ruby/build-ruby.sh`.
      This builds `libvitacompat.a` and installs `libruby-static.a` and
      `libruby-enc.a` into the SDK.
-4. Build the engine:
+5. Build the engine:
    ```bash
    cmake -S mkxp-oneshot -B build -DVITA=ON -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
    ```

@@ -1,0 +1,18 @@
+diff --git a/source/gxm.c b/source/gxm.c
+index b6d2671..fa8bc9b 100644
+--- a/source/gxm.c
++++ b/source/gxm.c
+@@ -715,9 +715,11 @@ void scene_reset(void) {
+ 			else {
+ 				render_target *fbo_rt = (render_target *)active_write_fb->target;
+ #ifdef HAVE_ACCURATE_MSAA
+-				if (active_write_fb->width != fbo_rt->w || active_write_fb->height != fbo_rt->h || active_write_fb->msaa_mode != fbo_rt->msaa_mode) {
++				if (!fbo_rt->rt || active_write_fb->width != fbo_rt->w || active_write_fb->height != fbo_rt->h || active_write_fb->msaa_mode != fbo_rt->msaa_mode) {
+ #else
+-				if (active_write_fb->width != fbo_rt->w || active_write_fb->height != fbo_rt->h) {
++				/* A recycled slot may since have been released by a framebuffer
++				 * that still pointed at it: never begin a scene without a target */
++				if (!fbo_rt->rt || active_write_fb->width != fbo_rt->w || active_write_fb->height != fbo_rt->h) {
+ #endif
+ 					vgl_log("%s:%d Attempting to use a recycled rendertarget. Re-allocating it.\n", __FILE__, __LINE__);
+ 					active_write_fb->target = (SceGxmRenderTarget *)get_free_render_target(active_write_fb->width, active_write_fb->height, VGL_FRAMEBUFFER_MSAA(active_write_fb));
