@@ -167,8 +167,8 @@ The art is original placeholder artwork, not taken from the game.
   (error C2-12828-1), the crash dump in `ux0:data/` (`psp2core-*.psp2dmp`)
   shows where.
 - **Busy maps can drop below 60 fps.** The first outdoor area (lots of water
-  and animated events) is the heaviest; the game keeps running at full speed
-  logically and draws at least every third frame. The port writes a small
+  and animated events) is the heaviest, mostly because of the game's own
+  scripts; the screen is still redrawn at least every third frame. The port writes a small
   timing log to `ux0:data/oneshot/perf.txt` every 2 seconds; create an empty
   file `ux0:data/oneshot/perf-detail` for a per-script breakdown. These logs
   help when reporting slowdowns.
