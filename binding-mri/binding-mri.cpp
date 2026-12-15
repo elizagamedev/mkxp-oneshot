@@ -483,7 +483,8 @@ static void runRMXPScripts(BacktraceData &btData)
 # Splits each frame into script time (by part) and drawing time.
 module VitaPerf
   PATH = "ux0:data/oneshot/perf.txt"
-  T = Hash.new(0.0)
+  T = Hash.new(0.0)   # seconds spent per key
+  C = Hash.new(0)     # calls per key
   @frames = 0
   @gfx = 0.0
   @hooked = false
@@ -493,30 +494,61 @@ module VitaPerf
     Process.clock_gettime(Process::CLOCK_MONOTONIC)
   end
 
+  # Time every call of klass#meth under key (aliasing keeps the wrapper cheap)
   def self.wrap(klass, meth, key)
-    orig = klass.instance_method(meth)
-    klass.send(:define_method, meth) do |*a, &b|
-      t = VitaPerf.now
-      begin
-        orig.bind(self).call(*a, &b)
-      ensure
-        VitaPerf::T[key] += VitaPerf.now - t
+    return unless klass.method_defined?(meth) || klass.private_method_defined?(meth)
+    klass.class_eval <<-WRAP, "vita-perf", 1
+      alias_method :__vp_#{key}, :#{meth}
+      def #{meth}(*a, &b)
+        t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        begin
+          __vp_#{key}(*a, &b)
+        ensure
+          VitaPerf::T[:#{key}] += Process.clock_gettime(Process::CLOCK_MONOTONIC) - t
+          VitaPerf::C[:#{key}] += 1
+        end
       end
-    end
+    WRAP
   end
+
+  def self.const(path)
+    path.split("::").inject(Object) { |m, n| m.const_defined?(n, false) ? m.const_get(n, false) : (return nil) }
+  end
+
+  # [class, method, key]; the first four are the summary, the rest detail
+  HOOKS = [
+    ["Game_Map", :update, :map], ["Interpreter", :update, :interp],
+    ["Game_Player", :update, :player], ["Spriteset_Map", :update, :sprites],
+    ["Game_Event", :update, :events],
+    ["Sprite_Character", :update, :char], ["Sprite_Character", :update_fast, :char_fast],
+    ["RPG::Sprite", :update, :rpg_sprite],
+    ["Tilemap", :update, :tilemap], ["ParticleLayer", :update, :particles],
+    ["RPG::Weather", :update, :weather], ["Sprite_Picture", :update, :pictures],
+    ["Viewport", :update, :viewports], ["Light", :update, :lights],
+    ["Sprite_Footprint", :update, :footprints]
+  ]
 
   def self.hook
     return if @hooked
-    return unless defined?(::Game_Map) && defined?(::Interpreter) &&
-                  defined?(::Spriteset_Map) && defined?(::Game_Player)
+    return unless const("Game_Map") && const("Interpreter") &&
+                  const("Spriteset_Map") && const("Game_Player")
     @hooked = true
-    wrap(::Game_Map, :update, :map)
-    wrap(::Interpreter, :update, :interp)
-    wrap(::Game_Player, :update, :player)
-    wrap(::Spriteset_Map, :update, :sprites)
+    HOOKS.each do |cname, meth, key|
+      begin
+        k = const(cname)
+        wrap(k, meth, key) if k
+      rescue Exception
+      end
+    end
+    GC::Profiler.enable rescue nil
+    @gc_count = GC.count
+    @gc_time = (GC::Profiler.total_time rescue 0.0)
+    @alloc = (GC.stat(:total_allocated_objects) rescue 0)
     File.open(PATH, "w") do |f|
       f.puts "times are ms per frame; script = everything outside Graphics.update"
       f.puts "map includes events (and their parallel interpreters); interp also counts those"
+      f.puts "detail line: ms per frame (calls per frame); char = on-screen characters, char_fast = off-screen;"
+      f.puts "  rpg_sprite is inside char/lights; gc = garbage collector runs and ms in 2 s; alloc = objects per frame"
     end
   end
 
@@ -543,11 +575,19 @@ module VitaPerf
                   ms.call(T[:map]), ms.call(T[:interp]), ms.call(T[:player]), ms.call(T[:sprites]),
                   ms.call(@gfx), us.call(comp), us.call(swap), us.call(idle),
                   drawn > 0 ? draws / drawn : 0, skipped, n)
-    File.open(PATH, "a") { |f| f.puts line }
+    detail = HOOKS[4..-1].map { |_, _, k| format("%s %s (%d)", k, ms.call(T[k]), C[k] / n) }
+    gcc = GC.count
+    gct = (GC::Profiler.total_time rescue 0.0)
+    alloc = (GC.stat(:total_allocated_objects) rescue 0)
+    detail << format("gc %d runs %.1f ms", gcc - @gc_count, (gct - @gc_time) * 1000.0)
+    detail << format("alloc %d", (alloc - @alloc) / n)
+    @gc_count, @gc_time, @alloc = gcc, gct, alloc
+    File.open(PATH, "a") { |f| f.puts line; f.puts "    " + detail.join(" | ") }
     T.clear
+    C.clear
     @frames = 0
     @gfx = 0.0
-    @last = t
+    @last = now
   end
 end
 
