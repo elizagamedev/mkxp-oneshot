@@ -533,7 +533,10 @@ module VitaPerf
     return unless const("Game_Map") && const("Interpreter") &&
                   const("Spriteset_Map") && const("Game_Player")
     @hooked = true
-    HOOKS.each do |cname, meth, key|
+    # Per-sprite timing costs a few ms per frame itself: only with
+    # ux0:data/oneshot/perf-detail present
+    @detail = File.exist?("ux0:data/oneshot/perf-detail")
+    (@detail ? HOOKS : HOOKS[0, 4]).each do |cname, meth, key|
       begin
         k = const(cname)
         wrap(k, meth, key) if k
@@ -582,7 +585,7 @@ module VitaPerf
     detail << format("gc %d runs %.1f ms", gcc - @gc_count, (gct - @gc_time) * 1000.0)
     detail << format("alloc %d", (alloc - @alloc) / n)
     @gc_count, @gc_time, @alloc = gcc, gct, alloc
-    File.open(PATH, "a") { |f| f.puts line; f.puts "    " + detail.join(" | ") }
+    File.open(PATH, "a") { |f| f.puts line; f.puts "    " + detail.join(" | ") if @detail }
     T.clear
     C.clear
     @frames = 0

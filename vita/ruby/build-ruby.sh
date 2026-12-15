@@ -20,10 +20,13 @@ mkdir -p "$BUILD"; cd "$BUILD"
   ac_cv_func_pipe2=no ac_cv_func_memrchr=no ac_cv_header_elf_h=no ac_cv_header_sys_mman_h=no \
   LIBS="-lvitacompat -lpthread" \
   CFLAGS="-std=gnu11 -O2 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -Wno-error=incompatible-pointer-types -include $HERE/compat/vita_compat.h"
-make -j"$(nproc)" libruby-static.a
+# No _FORTIFY_SOURCE / -fstack-protector: they add work to every call in the VM
+# loop, and the interpreter is what limits the frame rate on busy maps
+XCF="XCFLAGS=-fno-strict-overflow -fvisibility=hidden -fexcess-precision=standard -DRUBY_EXPORT"
+make -j"$(nproc)" "$XCF" libruby-static.a
 # Encodings are built as relocatable "extensions" (-fPIC): the Vita ELF converter rejects
 # GOT-relative relocations, so build them as plain static code.
-make -j"$(nproc)" CCDLFLAGS=
+make -j"$(nproc)" "$XCF" CCDLFLAGS=
 make install-nodoc
 # Full encoding + transcoder tables (libruby-static.a only has a stub loader)
 # (libenc and libtrans both contain e.g. big5.o: keep them apart)
