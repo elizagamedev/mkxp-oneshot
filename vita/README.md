@@ -4,9 +4,10 @@ This is a PS Vita port of the **mkxp-oneshot engine**, the open-source runtime
 that OneShot (Steam) runs on. The VPK contains **only the engine**. You supply the
 game data from your own copy of OneShot. No game assets are included.
 
-> **Status:** runs on a real PS Vita (version 01.05): the game starts, plays,
-> and the in-game menus work. Only part of the game has been played so far,
-> so expect rough edges. See [Known limitations](#known-limitations).
+> **Status:** runs on a real PS Vita (version 01.15): the game starts and plays,
+> the in-game menus, the Journal, the message boxes, saving and loading all work,
+> and the first outdoor areas are playable. Only part of the game has been
+> played so far, so expect rough edges. See [Known limitations](#known-limitations).
 
 ## What you need on the Vita
 
@@ -160,10 +161,17 @@ The art is original placeholder artwork, not taken from the game.
 
 ## Known limitations
 
-- **Lightly tested on hardware.** Early game and menus run on a real Vita;
-  later puzzles and the Desktop screen haven't been tried there yet. The CPU
-  is set to 444 MHz. If it crashes (error C2-12828-1), the crash dump in
-  `ux0:data/` (`psp2core-*.psp2dmp`) shows where.
+- **Tested on hardware up to the first outdoor areas.** Menus, the Journal,
+  message boxes, saving and loading work on a real Vita; later chapters
+  haven't been tried there yet. The CPU is set to 444 MHz. If it crashes
+  (error C2-12828-1), the crash dump in `ux0:data/` (`psp2core-*.psp2dmp`)
+  shows where.
+- **Busy maps can drop below 60 fps.** The first outdoor area (lots of water
+  and animated events) is the heaviest; the game keeps running at full speed
+  logically and draws at least every third frame. The port writes a small
+  timing log to `ux0:data/oneshot/perf.txt` every 2 seconds; create an empty
+  file `ux0:data/oneshot/perf-detail` for a per-script breakdown. These logs
+  help when reporting slowdowns.
 - **Steam features are off:** achievements, cloud saves and the Steam username.
   The game uses your PSN online ID as the player's name.
 - **Razer Chroma** effects are ignored.

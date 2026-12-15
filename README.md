@@ -14,7 +14,8 @@ are included: you need your own Steam copy of OneShot.
 
 **[Installation, controls and build instructions → vita/README.md](vita/README.md)**
 
-Status: runs on a real Vita (version 01.05); not yet played all the way through.
+Status: runs on a real Vita (version 01.15): menus, message boxes, saving and loading work, and the first
+outdoor areas are playable. Not yet played all the way through.
 
 ---
 
