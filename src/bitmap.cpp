@@ -258,7 +258,20 @@ Bitmap::Bitmap(const char *filename)
 		throw Exception(Exception::SDLError, "Error loading image '%s': %s",
 		                filename, SDL_GetError());
 
-	p->ensureFormat(imgSurf, SDL_PIXELFORMAT_ABGR8888);
+	initFromSurface(imgSurf);
+}
+
+Bitmap::Bitmap(SDL_Surface *imgSurf)
+{
+	if (!imgSurf)
+		throw Exception(Exception::SDLError, "Error loading image: %s", SDL_GetError());
+
+	initFromSurface(imgSurf);
+}
+
+void Bitmap::initFromSurface(SDL_Surface *imgSurf)
+{
+	BitmapPrivate::ensureFormat(imgSurf, SDL_PIXELFORMAT_ABGR8888);
 
 	if (imgSurf->w > glState.caps.maxTexSize || imgSurf->h > glState.caps.maxTexSize)
 	{

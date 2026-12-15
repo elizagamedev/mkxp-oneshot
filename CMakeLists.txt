@@ -1,8 +1,13 @@
 cmake_minimum_required(VERSION 2.8.11)
 Project(oneshot)
 
-include(${CMAKE_BINARY_DIR}/conanbuildinfo.cmake)
-conan_basic_setup(TARGETS)
+if(VITA)
+	# PS Vita: dependencies come from VitaSDK (see vita/README.md), not Conan
+	include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
+else()
+	include(${CMAKE_BINARY_DIR}/conanbuildinfo.cmake)
+	conan_basic_setup(TARGETS)
+endif()
 
 ## Setup options ##
 
@@ -121,7 +126,11 @@ set(MAIN_SOURCE
 	src/i18n.cpp
 )
 
-if(WIN32)
+if(VITA)
+	list(REMOVE_ITEM MAIN_SOURCE src/screen.cpp)
+	list(APPEND MAIN_HEADERS src/vita/vita-platform.h src/vita/vita-desktop.h src/vita/vita-overlay.h)
+	list(APPEND MAIN_SOURCE src/vita/vita-platform.cpp src/vita/vita-desktop.cpp src/vita/vita-overlay.cpp)
+elseif(WIN32)
 	list(APPEND MAIN_SOURCE assets/resources.rc)
 	list(APPEND DEFINES UNICODE)
 	list(APPEND PLATFORM_LIBRARIES Secur32 Shlwapi)
@@ -266,12 +275,21 @@ set(BINDING_SOURCE
 	binding-mri/module_rpg.cpp
 	binding-mri/filesystem-binding.cpp
 	binding-mri/oneshot-binding.cpp
-	binding-mri/steam-binding.cpp
-	binding-mri/wallpaper-binding.cpp
-	binding-mri/journal-binding.cpp
-	binding-mri/chroma-binding.cpp
-	binding-mri/niko-binding.cpp
 )
+
+if(VITA)
+	# Desktop-integration modules (Wallpaper, Journal, Niko, Screen, Steam,
+	# Chroma) reimplemented for the Vita in one file
+	list(APPEND BINDING_SOURCE binding-mri/vita-desktop-binding.cpp)
+else()
+	list(APPEND BINDING_SOURCE
+		binding-mri/steam-binding.cpp
+		binding-mri/wallpaper-binding.cpp
+		binding-mri/journal-binding.cpp
+		binding-mri/chroma-binding.cpp
+		binding-mri/niko-binding.cpp
+	)
+endif()
 
 source_group("Binding Source" FILES ${BINDING_SOURCE} ${BINDING_HEADERS})
 
@@ -289,6 +307,33 @@ add_executable(${PROJECT_NAME} MACOSX_BUNDLE WIN32
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE ${DEFINES})
 target_include_directories(${PROJECT_NAME} PRIVATE src)
+if(VITA)
+target_include_directories(${PROJECT_NAME} PRIVATE
+	$ENV{VITASDK}/arm-vita-eabi/include/SDL2
+	$ENV{VITASDK}/arm-vita-eabi/include/AL
+	$ENV{VITASDK}/arm-vita-eabi/include/pixman-1
+	$ENV{VITASDK}/arm-vita-eabi/include/sigc++-2.0
+	$ENV{VITASDK}/arm-vita-eabi/lib/sigc++-2.0/include
+	$ENV{VITASDK}/arm-vita-eabi/include/ruby-2.5.0
+	$ENV{VITASDK}/arm-vita-eabi/include/ruby-2.5.0/arm-eabi
+)
+target_link_libraries(${PROJECT_NAME}
+	-Wl,--whole-archive pthread -Wl,--no-whole-archive
+	boost_program_options
+	SDL2_sound SDL2_ttf SDL2_image SDL2
+	freetype harfbuzz png16 jpeg webp webpdemux
+	openal physfs pixman-1 sigc-2.0
+	vorbisfile vorbis ogg FLAC mpg123 opus
+	# whole-archive: libruby-enc's Init_enc must win over the stub in libruby-static
+	-Wl,--whole-archive ruby-enc -Wl,--no-whole-archive ruby-static vitacompat
+	vitaGL vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub
+	z bz2 m stdc++
+	SceAppMgr_stub SceAppUtil_stub SceAudio_stub SceAudioIn_stub SceCommonDialog_stub
+	SceCtrl_stub SceDisplay_stub SceGxm_stub SceHid_stub SceIme_stub SceKernelDmacMgr_stub
+	SceMotion_stub SceNet_stub SceNetCtl_stub ScePower_stub SceSysmodule_stub SceTouch_stub
+	SceRegistryMgr_stub
+)
+else()
 target_link_libraries(${PROJECT_NAME}
 	CONAN_PKG::boost
 	CONAN_PKG::openal
@@ -301,6 +346,7 @@ target_link_libraries(${PROJECT_NAME}
 	CONAN_PKG::sdl_sound-mkxp
 	CONAN_PKG::sigc++
 	${PLATFORM_LIBRARIES})
+endif()
 
 IF(APPLE)
 	add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD COMMAND cmake -P "${CMAKE_SOURCE_DIR}/patches/mac/CompleteBundle.cmake" VERBATIM)
@@ -316,4 +362,22 @@ if(STEAM)
 		COPYONLY)
 endif()
 
-add_subdirectory(scripts)
+if(VITA)
+	# The game's own compiled scripts (xScripts.rxdata) come with the user's game files
+	set(VITA_APP_NAME "OneShot")
+	set(VITA_TITLEID  "ONESHOT01")
+	set(VITA_VERSION  "01.15") # bump for every VPK handed out; shown under Information in LiveArea
+	set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12") # extended RAM mode
+	target_compile_definitions(${PROJECT_NAME} PRIVATE VITA_APP_VERSION="${VITA_VERSION}")
+	vita_create_self(eboot.bin ${PROJECT_NAME} UNSAFE)
+	vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} eboot.bin
+		VERSION ${VITA_VERSION}
+		NAME ${VITA_APP_NAME}
+		FILE vita/sce_sys/icon0.png sce_sys/icon0.png
+		FILE vita/sce_sys/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
+		FILE vita/sce_sys/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
+		FILE vita/sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
+	)
+else()
+	add_subdirectory(scripts)
+endif()

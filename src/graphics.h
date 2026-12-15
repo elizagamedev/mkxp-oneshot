@@ -70,6 +70,27 @@ public:
 	/* Repaint screen with static image until exitCond
 	 * is set. Observes reset flag on top of shutdown
 	 * if "checkReset" */
+#ifdef __vita__
+	/* Keep showing the last frame while a system dialog (message box,
+	 * keyboard) draws over it. Loops until keepGoing(data) returns false. */
+	void repaintForSystemDialog(bool (*keepGoing)(void *data), void *data);
+
+	/* Drawing primitives for the Vita Desktop overlay (src/vita/vita-overlay).
+	 * Rectangles are in screen pixels, origin top-left. Drawing is opaque. */
+	Vec2i vitaScreenSize() const;
+	IntRect vitaGameRect() const;       /* where the game is normally shown */
+	void vitaRecomposite();             /* re-render the paused scene */
+	void vitaBeginFrame();              /* clear the screen to black */
+	void vitaDrawGame(const IntRect &dst);
+	void vitaDrawBitmap(Bitmap &bmp, const IntRect &src, const IntRect &dst,
+	                    bool smooth);
+	void vitaEndFrame();                /* present */
+	bool vitaShutdownRequested() const;
+	/* drawn frames, skipped frames, draw calls, and microseconds spent
+	 * composing, presenting and idling since the last call */
+	void vitaTakePerf(unsigned out[6]);
+#endif
+
 	void repaintWait(const AtomicFlag &exitCond,
 	                 bool checkReset = true);
 

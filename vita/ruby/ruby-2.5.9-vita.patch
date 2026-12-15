@@ -1,0 +1,141 @@
+diff --git a/process.c b/process.c
+index 6c7a117..37349bb 100644
+--- a/process.c
++++ b/process.c
+@@ -1246,7 +1246,7 @@ exec_with_sh(const char *prog, char **argv, char **envp)
+ }
+ 
+ #else
+-#define try_with_sh(prog, argv, envp) (void)0
++#define try_with_sh(err, prog, argv, envp) (void)0
+ #endif
+ 
+ /* This function should be async-signal-safe.  Actually it is. */
+diff --git a/thread.c b/thread.c
+index 0cf48e3..6444ec3 100644
+--- a/thread.c
++++ b/thread.c
+@@ -3646,7 +3646,25 @@ rb_fd_select(int n, rb_fdset_t *readfds, rb_fdset_t *writefds, rb_fdset_t *excep
+         rb_fd_resize(n - 1, exceptfds);
+         e = rb_fd_ptr(exceptfds);
+     }
++#ifdef __vita__
++    /* newlib's select() is built on SceNet, which this port never loads:
++     * calling it jumps to address 0. Ruby only gets here to wait for
++     * regular files (always ready; e.g. a write retried after a timer
++     * interrupt) or to sleep, so emulate exactly that. */
++    {
++        int i, ready = 0;
++        for (i = 0; i < n; i++) {
++            if (r && FD_ISSET(i, r)) ready++;
++            if (w && FD_ISSET(i, w)) ready++;
++            if (e) FD_CLR(i, e);
++        }
++        if (!ready && timeout)
++            usleep((useconds_t)timeout->tv_sec * 1000000 + timeout->tv_usec);
++        return ready;
++    }
++#else
+     return select(n, r, w, e, timeout);
++#endif
+ }
+ 
+ #define rb_fd_no_init(fds) ((void)((fds)->fdset = 0), (void)((fds)->maxfd = 0))
+diff --git a/thread_pthread.c b/thread_pthread.c
+index 686c219..f8c1cd1 100644
+--- a/thread_pthread.c
++++ b/thread_pthread.c
+@@ -55,7 +55,11 @@ static struct {
+ 
+ #if defined(HAVE_PTHREAD_CONDATTR_SETCLOCK) && defined(HAVE_CLOCKID_T) && \
+     defined(CLOCK_REALTIME) && defined(CLOCK_MONOTONIC) && \
+-    defined(HAVE_CLOCK_GETTIME) && defined(HAVE_PTHREAD_CONDATTR_INIT)
++    defined(HAVE_CLOCK_GETTIME) && defined(HAVE_PTHREAD_CONDATTR_INIT) && \
++    !defined(__vita__)
++/* Vita: pthread-embedded accepts pthread_condattr_setclock(CLOCK_MONOTONIC)
++ * but its timed waits always compare against CLOCK_REALTIME, so monotonic
++ * deadlines are already in the past and the timer thread spins. */
+ #define USE_MONOTONIC_COND 1
+ #else
+ #define USE_MONOTONIC_COND 0
+@@ -385,11 +389,19 @@ native_cond_timeout(rb_nativethread_cond_t *cond, struct timespec timeout_rel)
+ 	rb_bug("unsupported clockid %"PRIdVALUE, (SIGNED_VALUE)cond->clockid);
+ #endif
+ 
++#ifdef __vita__
++    /* the same clock pthread-embedded's timed waits measure against */
++    (void)tv;
++    ret = clock_gettime(CLOCK_REALTIME, &now);
++    if (ret != 0)
++	rb_sys_fail("clock_gettime()");
++#else
+     ret = gettimeofday(&tv, 0);
+     if (ret != 0)
+ 	rb_sys_fail(0);
+     now.tv_sec = tv.tv_sec;
+     now.tv_nsec = tv.tv_usec * 1000;
++#endif
+ 
+ #if USE_MONOTONIC_COND
+   out:
+@@ -455,7 +467,9 @@ Init_native_thread(rb_thread_t *th)
+ #ifdef USE_UBF_LIST
+     native_mutex_initialize(&ubf_list_lock);
+ #endif
++#ifdef POSIX_SIGNAL
+     posix_signal(SIGVTALRM, null_func);
++#endif
+ }
+ 
+ static void
+@@ -498,6 +512,12 @@ size_t pthread_get_stacksize_np(pthread_t);
+ #define STACKADDR_AVAILABLE 1
+ #elif defined __HAIKU__
+ #define STACKADDR_AVAILABLE 1
++#elif defined __vita__
++/* No pthread_getattr_np: ask the kernel for the calling thread's stack.
++ * Without this, Thread.new raises "ruby engine can initialize only in the
++ * main thread" inside the new native thread. */
++#include <psp2/kernel/threadmgr.h>
++#define STACKADDR_AVAILABLE 1
+ #elif defined __ia64 && defined _HPUX_SOURCE
+ #include <sys/dyntune.h>
+ 
+@@ -619,6 +639,15 @@ get_stack(void **addr, size_t *size)
+        calculated by thinfo.__pi_stackend - thinfo.__pi_stackaddr. */
+     *size = thinfo.__pi_stackend - thinfo.__pi_stackaddr;
+     STACK_DIR_UPPER((void)0, (void)(*addr = (char *)*addr + *size));
++#elif defined __vita__
++    SceKernelThreadInfo info;
++    STACK_GROW_DIR_DETECTION;
++    memset(&info, 0, sizeof(info));
++    info.size = sizeof(info);
++    if (sceKernelGetThreadInfo(sceKernelGetThreadId(), &info) < 0) return -1;
++    *addr = info.stack; /* lowest address of the stack block */
++    *size = (size_t)info.stackSize;
++    STACK_DIR_UPPER((void)0, (void)(*addr = (char *)*addr + *size));
+ #elif defined __HAIKU__
+     thread_info info;
+     STACK_GROW_DIR_DETECTION;
+@@ -1014,7 +1043,9 @@ native_thread_create(rb_thread_t *th)
+ 	CHECK_ERR(pthread_attr_setstacksize(&attr, stack_size));
+ # endif
+ 
+-# ifdef HAVE_PTHREAD_ATTR_SETINHERITSCHED
++# if defined HAVE_PTHREAD_ATTR_SETINHERITSCHED && !defined __vita__
++	/* Vita: pthread-embedded sees SDL-created threads as priority 0, which
++	 * maps to an invalid kernel priority; keep the default explicit one. */
+ 	CHECK_ERR(pthread_attr_setinheritsched(&attr, PTHREAD_INHERIT_SCHED));
+ # endif
+ 	CHECK_ERR(pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED));
+@@ -1668,8 +1699,10 @@ rb_thread_create_timer_thread(void)
+ 	    return;
+ 	}
+ 
++#if USE_SLEEPY_TIMER_THREAD
+ 	/* validate pipe on this process */
+ 	timer_thread_pipe.owner_process = getpid();
++#endif
+ 	timer_thread.created = 1;
+     }
+ }

@@ -58,6 +58,9 @@
 	#define OS_W32
 #elif defined __APPLE__
 	#define OS_OSX
+#elif defined __vita__
+	#define OS_VITA
+	#include "vita/vita-overlay.h"
 #else
 	#define OS_LINUX
 #endif
@@ -328,6 +331,24 @@ private:
 /* Nanoseconds per second */
 #define NS_PER_S 1000000000
 
+#ifdef __vita__
+/* Frame cost counters for the performance log (see Graphics::vitaTakePerf) */
+static struct
+{
+	uint32_t draws, frames, skipped;
+	uint64_t compose, swap, idle; /* performance counter ticks */
+} vitaPerf;
+
+static _PFNGLDRAWELEMENTSPROC vitaRealDrawElements;
+
+static void APIENTRY vitaCountDrawElements(GLenum mode, GLsizei count,
+                                           GLenum type, const GLvoid *indices)
+{
+	++vitaPerf.draws;
+	vitaRealDrawElements(mode, count, type, indices);
+}
+#endif
+
 struct FPSLimiter
 {
 	uint64_t lastTickCount;
@@ -519,6 +540,11 @@ struct GraphicsPrivate
 
 		fpsLimiter.resetFrameAdjust();
 
+#ifdef __vita__
+		vitaRealDrawElements = gl.DrawElements;
+		gl.DrawElements = vitaCountDrawElements;
+#endif
+
 		obscuredTex = TEX::gen();
 		TEX::bind(obscuredTex);
 		TEX::setRepeat(false);
@@ -593,9 +619,19 @@ struct GraphicsPrivate
 
 	void swapGLBuffer()
 	{
+#ifdef __vita__
+		uint64_t t0 = SDL_GetPerformanceCounter();
+		fpsLimiter.delay();
+		uint64_t t1 = SDL_GetPerformanceCounter();
+		FBO::unbind();
+		SDL_GL_SwapWindow(threadData->window);
+		vitaPerf.idle += t1 - t0;
+		vitaPerf.swap += SDL_GetPerformanceCounter() - t1;
+#else
 		fpsLimiter.delay();
 		FBO::unbind();
 		SDL_GL_SwapWindow(threadData->window);
+#endif
 
 		++frameCount;
 
@@ -627,7 +663,14 @@ struct GraphicsPrivate
 			TEX::uploadSubImage(0, 0, 640, 480, shState->oneshot().obscuredMap().data(), GL_LUMINANCE);
 			shState->oneshot().obscuredDirty = false;
 		}
+#ifdef __vita__
+		uint64_t t0 = SDL_GetPerformanceCounter();
 		screen.composite();
+		vitaPerf.compose += SDL_GetPerformanceCounter() - t0;
+		++vitaPerf.frames;
+#else
+		screen.composite();
+#endif
 
 		GLMeta::blitBeginScreen(winSize);
 		GLMeta::blitSource(screen.getPP().frontBuffer());
@@ -688,8 +731,48 @@ void Graphics::update(bool limitFps)
 	if (p->frozen)
 		return;
 
+#ifdef __vita__
+	/* The player tapped the screen edge: show the Desktop. The game is
+	 * paused while it is open, like a window that lost focus. */
+	if (VitaOverlay::requested())
+	{
+		VitaOverlay::run();
+		p->fpsLimiter.resetFrameAdjust();
+		p->checkShutDownReset();
+	}
+#endif
+
 	if (limitFps)
 	{
+#ifdef __vita__
+		/* When even a frame without drawing takes longer than 1/60 s (the
+		 * busier outdoor maps), the limiter never catches up and would skip
+		 * drawing forever while the game keeps running. Draw at least every
+		 * third frame, and stop trying to catch up after that. */
+		static int vitaSkipped = 0;
+		if (p->fpsLimiter.frameSkipRequired() && vitaSkipped >= 2)
+		{
+			p->fpsLimiter.resetFrameAdjust();
+			vitaSkipped = 0;
+		}
+		else if (p->fpsLimiter.frameSkipRequired() && p->threadData->config.frameSkip)
+		{
+			++vitaSkipped;
+			++vitaPerf.skipped;
+			p->fpsLimiter.delay();
+			++p->frameCount;
+			p->threadData->ethread->notifyFrame();
+
+			return;
+		}
+		else
+		{
+			if (p->fpsLimiter.frameSkipRequired())
+				p->fpsLimiter.resetFrameAdjust(); /* frame skipping is off */
+			vitaSkipped = 0;
+		}
+
+#else
 		if (p->fpsLimiter.frameSkipRequired())
 		{
 			if (p->threadData->config.frameSkip)
@@ -707,6 +790,7 @@ void Graphics::update(bool limitFps)
 				p->fpsLimiter.resetFrameAdjust();
 			}
 		}
+#endif
 	}
 	else
 	{
@@ -1102,6 +1186,127 @@ void Graphics::repaintWait(const AtomicFlag &exitCond, bool checkReset)
 
 	GLMeta::blitEnd();
 }
+
+#ifdef __vita__
+Vec2i Graphics::vitaScreenSize() const
+{
+	return p->winSize;
+}
+
+IntRect Graphics::vitaGameRect() const
+{
+	return IntRect(p->scOffset.x, p->scOffset.y, p->scSize.x, p->scSize.y);
+}
+
+void Graphics::vitaRecomposite()
+{
+	shState->oneshot().update();
+
+	if (shState->oneshot().obscuredDirty)
+	{
+		TEX::bind(p->obscuredTex);
+		TEX::uploadSubImage(0, 0, 640, 480, shState->oneshot().obscuredMap().data(), GL_LUMINANCE);
+		shState->oneshot().obscuredDirty = false;
+	}
+
+	p->screen.composite();
+}
+
+void Graphics::vitaBeginFrame()
+{
+	FBO::unbind();
+	glState.viewport.pushSet(IntRect(0, 0, p->winSize.x, p->winSize.y));
+	glState.clearColor.pushSet(Vec4(0, 0, 0, 1));
+	FBO::clear();
+	glState.clearColor.pop();
+	glState.viewport.pop();
+}
+
+/* Top-left-origin screen rect -> the flipped rect GLMeta draws to */
+static IntRect vitaFlip(const IntRect &dst, int screenH)
+{
+	return IntRect(dst.x, screenH - dst.y, dst.w, -dst.h);
+}
+
+void Graphics::vitaDrawGame(const IntRect &dst)
+{
+	GLMeta::blitBeginScreen(p->winSize);
+	GLMeta::blitSource(p->screen.getPP().frontBuffer());
+	GLMeta::blitRectangle(IntRect(0, 0, p->scRes.x, p->scRes.y),
+	                      vitaFlip(dst, p->winSize.y),
+	                      p->threadData->config.smoothScaling);
+	GLMeta::blitEnd();
+}
+
+void Graphics::vitaDrawBitmap(Bitmap &bmp, const IntRect &src, const IntRect &dst,
+                              bool smooth)
+{
+	GLMeta::blitBeginScreen(p->winSize);
+	GLMeta::blitSource(bmp.getGLTypes());
+	GLMeta::blitRectangle(src, vitaFlip(dst, p->winSize.y), smooth);
+	GLMeta::blitEnd();
+}
+
+void Graphics::vitaEndFrame()
+{
+	FBO::unbind();
+	SDL_GL_SwapWindow(p->threadData->window);
+	p->threadData->ethread->notifyFrame();
+}
+
+void Graphics::vitaTakePerf(unsigned out[6])
+{
+	const double usPerTick = 1e6 / (double) SDL_GetPerformanceFrequency();
+
+	out[0] = vitaPerf.frames;
+	out[1] = vitaPerf.skipped;
+	out[2] = vitaPerf.draws;
+	out[3] = (unsigned) (vitaPerf.compose * usPerTick);
+	out[4] = (unsigned) (vitaPerf.swap * usPerTick);
+	out[5] = (unsigned) (vitaPerf.idle * usPerTick);
+	memset(&vitaPerf, 0, sizeof(vitaPerf));
+}
+
+bool Graphics::vitaShutdownRequested() const
+{
+	return p->threadData->rqTerm || p->threadData->rqReset;
+}
+
+void Graphics::repaintForSystemDialog(bool (*keepGoing)(void *data), void *data)
+{
+	/* Scripts open message boxes from a new Ruby thread (EdText.msgbox).
+	 * SDL tracks the current GL window per thread and silently refuses to
+	 * swap on a thread where it was never made current: no frame would be
+	 * presented, the dialog would never show, and vitaGL would keep piling
+	 * draws into one scene until it ran out of memory and crashed.
+	 * The vitaGL backend's MakeCurrent clears the bound framebuffer to
+	 * (0,0,0,0), so bind the screen first and restore the cached clear
+	 * colour afterwards. */
+	if (SDL_GL_GetCurrentWindow() != p->threadData->window)
+	{
+		FBO::unbind();
+		SDL_GL_MakeCurrent(p->threadData->window, p->glCtx);
+		glState.clearColor.refresh();
+	}
+
+	TEXFBO &lastFrame = p->screen.getPP().frontBuffer();
+	GLMeta::blitBeginScreen(p->winSize);
+	GLMeta::blitSource(lastFrame);
+
+	while (keepGoing(data))
+	{
+		FBO::clear();
+		p->metaBlitBufferFlippedScaled();
+		/* SDL's vitaGL backend presents with vglSwapBuffers(GL_TRUE), which
+		 * draws system dialogs on top, and updates the on-screen keyboard */
+		SDL_GL_SwapWindow(p->threadData->window);
+
+		p->threadData->ethread->notifyFrame();
+	}
+
+	GLMeta::blitEnd();
+}
+#endif
 
 void Graphics::addDisposable(Disposable *d)
 {

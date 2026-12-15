@@ -177,7 +177,11 @@ void Config::read(int argc, char *argv[])
 
 	SE.sourceCount = clamp(SE.sourceCount, 1, 64);
 
+#ifndef __vita__
 	commonDataPath = prefPath(".", "Oneshot");
+#else
+	(void)prefPath; /* set by main() from vitaSavePath() */
+#endif
 
 	//Hardcode some ini/version settings
 	rgssVersion = 1;

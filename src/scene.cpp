@@ -74,8 +74,47 @@ void Scene::insertAfter(SceneElement &element, SceneElement &after)
 
 void Scene::reinsert(SceneElement &element)
 {
-	elements.remove(element.link);
-	insert(element);
+	/* The list is sorted by a strict total order (see operator<), so the
+	 * element's new place is reached by walking from where it is now.
+	 * Scrolling maps change the Z of every character sprite each frame;
+	 * searching from the head made that O(n^2) (e.g. 600 sprites on
+	 * OneShot's outdoor maps). The result is the same as remove + insert. */
+	typedef IntruListLink<SceneElement> Link;
+	Link *link = &element.link;
+	Link *end = elements.end();
+
+	if (!link->next)
+	{
+		insert(element);
+		return;
+	}
+
+	Link *prev = link->prev;
+	Link *next = link->next;
+	bool prevOk = (prev == end) || (*prev->data < element);
+	bool nextOk = (next == end) || (element < *next->data);
+
+	if (prevOk && nextOk)
+		return;
+
+	elements.remove(*link);
+
+	if (!nextOk)
+	{
+		/* Move towards the back: before the first element it sorts below */
+		Link *iter = next;
+		while (iter != end && !(element < *iter->data))
+			iter = iter->next;
+		elements.insertBefore(*link, *iter);
+	}
+	else
+	{
+		/* Move towards the front: after the last element sorting below it */
+		Link *iter = prev;
+		while (iter != end && element < *iter->data)
+			iter = iter->prev;
+		elements.insertBefore(*link, *iter->next);
+	}
 }
 
 void Scene::notifyGeometryChange()
